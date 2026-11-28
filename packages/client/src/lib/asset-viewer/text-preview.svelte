@@ -1,18 +1,14 @@
 <script lang="ts">
 	let { url, size }: { url: string; size: number } = $props();
-	let text = $state('');
-	let errorMessage = $state('');
-	let loading = $state(true);
+	type Preview = { phase: 'loading' } | { phase: 'ready'; text: string } | { phase: 'error'; message: string };
+	let preview = $state<Preview>({ phase: 'loading' });
 
 	$effect(() => {
-		text = '';
-		errorMessage = '';
-		loading = true;
 		if (size > 2 * 1024 * 1024) {
-			errorMessage = 'This file is too large to preview.';
-			loading = false;
+			preview = { phase: 'error', message: 'This file is too large to preview.' };
 			return;
 		}
+		preview = { phase: 'loading' };
 
 		const controller = new AbortController();
 		void fetch(url, { signal: controller.signal })
@@ -21,24 +17,21 @@
 				return response.text();
 			})
 			.then((value) => {
-				if (!controller.signal.aborted) text = value;
+				if (!controller.signal.aborted) preview = { phase: 'ready', text: value };
 			})
 			.catch((error) => {
 				if (!controller.signal.aborted) {
-					errorMessage = error instanceof Error ? error.message : 'Could not preview file.';
+					preview = { phase: 'error', message: error instanceof Error ? error.message : 'Could not preview file.' };
 				}
-			})
-			.finally(() => {
-				if (!controller.signal.aborted) loading = false;
 			});
 		return () => controller.abort();
 	});
 </script>
 
-{#if errorMessage}
-	<p class="text-sm text-surface-500">{errorMessage}</p>
-{:else if loading}
+{#if preview.phase === 'error'}
+	<p class="text-sm text-surface-500">{preview.message}</p>
+{:else if preview.phase === 'loading'}
 	<p class="text-sm text-surface-500" role="status">Loading preview…</p>
 {:else}
-	<pre class="whitespace-pre-wrap break-words font-mono text-sm">{text}</pre>
+	<pre class="whitespace-pre-wrap break-words font-mono text-sm">{preview.text}</pre>
 {/if}

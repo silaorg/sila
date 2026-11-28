@@ -534,6 +534,40 @@ test("slack startup cleans up its runtime and can be retried", async () => {
   assert.equal(runtimeStops, 2);
 });
 
+test("overlapping channel starts and stops acquire and release resources once", async (t) => {
+  const { root, channelPath } = await createWorkspaceFixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const starting = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const app = createMockSlackApp();
+  const calls = [];
+  app.start = async () => {
+    calls.push("start");
+    starting.resolve();
+    await release.promise;
+  };
+  app.stop = async () => { calls.push("stop"); };
+  const channel = new SlackChannel(channelPath, {
+    channel: "slack", botUserOAuthToken: "xoxb-test", appLevelToken: "xapp-test",
+  }, {
+    async createSlackApp() { return app; },
+    createAgentRuntime() { return { async stop() { calls.push("stop agent"); } }; },
+  });
+
+  const first = channel.run();
+  const second = channel.run();
+  await starting.promise;
+  const stopping = channel.stop();
+  const alsoStopping = channel.stop();
+  release.resolve();
+  await Promise.all([first, second, stopping, alsoStopping]);
+  assert.deepEqual(calls, ["start", "stop", "stop agent"]);
+
+  await channel.run();
+  await channel.stop();
+  assert.deepEqual(calls, ["start", "stop", "stop agent", "start", "stop", "stop agent"]);
+});
+
 async function createWorkspaceFixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-slack-channel-"));
   const workspacePath = path.join(root, "workspace");

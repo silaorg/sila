@@ -35,13 +35,14 @@
 	let externalDragOver = $state(false);
 	let errorMessage = $state('');
 	let menu = $state<{ x: number; y: number } | null>(null);
-	let dragCandidate = $state<{ path: string; startX: number; startY: number } | null>(null);
-	let dragging = $state(false);
-	let dragX = $state(0);
-	let dragY = $state(0);
-	let dropTargetPath = $state<string | null>(null);
-	let marqueeCandidate = $state<{ startX: number; startY: number } | null>(null);
-	let marqueeRect = $state<{ x: number; y: number; width: number; height: number } | null>(null);
+	type Rectangle = { x: number; y: number; width: number; height: number };
+	type Gesture =
+		| { phase: 'idle' }
+		| { phase: 'item-pressed'; startX: number; startY: number }
+		| { phase: 'dragging'; x: number; y: number; destination: string | null }
+		| { phase: 'grid-pressed'; startX: number; startY: number }
+		| { phase: 'selecting'; startX: number; startY: number; rect: Rectangle };
+	let gesture = $state<Gesture>({ phase: 'idle' });
 	let suppressEmptyClick = false;
 	let loadRequest = 0;
 	let loadedWorkspaceId: string | null = null;
@@ -134,35 +135,34 @@
 		if (!selectedPaths.has(entry.path) && !event.shiftKey && !(event.metaKey || event.ctrlKey)) {
 			selectSingle(entry);
 		}
-		dragCandidate = { path: entry.path, startX: event.clientX, startY: event.clientY };
+		gesture = { phase: 'item-pressed', startX: event.clientX, startY: event.clientY };
 		window.addEventListener('mousemove', handleWindowMouseMove);
 		window.addEventListener('mouseup', handleWindowMouseUp, { once: true });
 	}
 
 	function handleWindowMouseMove(event: MouseEvent) {
-		if (dragCandidate && !dragging) {
-			const dx = Math.abs(event.clientX - dragCandidate.startX);
-			const dy = Math.abs(event.clientY - dragCandidate.startY);
-			if (dx > 4 || dy > 4) dragging = true;
-		}
-		dragX = event.clientX;
-		dragY = event.clientY;
-
-		if (dragging) {
-			const element = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
-			const target = element?.closest<HTMLElement>('[data-directory-path]');
+		const { clientX: x, clientY: y } = event;
+		if (gesture.phase === 'item-pressed' || gesture.phase === 'dragging') {
+			if (gesture.phase === 'item-pressed') {
+				const moved = Math.abs(x - gesture.startX) > 4 || Math.abs(y - gesture.startY) > 4;
+				if (!moved) return;
+			}
+			const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-directory-path]');
 			const path = target?.dataset.directoryPath;
-			dropTargetPath =
-				path !== undefined && !selectedPaths.has(path) ? path : null;
+			const destination = path !== undefined && !selectedPaths.has(path) ? path : null;
+			gesture = { phase: 'dragging', x, y, destination };
+			return;
 		}
 
-		if (!marqueeCandidate) return;
-		const left = Math.min(marqueeCandidate.startX, event.clientX);
-		const top = Math.min(marqueeCandidate.startY, event.clientY);
-		const right = Math.max(marqueeCandidate.startX, event.clientX);
-		const bottom = Math.max(marqueeCandidate.startY, event.clientY);
+		if (gesture.phase !== 'grid-pressed' && gesture.phase !== 'selecting') return;
+		const { startX, startY } = gesture;
+		const left = Math.min(startX, x);
+		const top = Math.min(startY, y);
+		const right = Math.max(startX, x);
+		const bottom = Math.max(startY, y);
 		if (right - left <= 3 && bottom - top <= 3) return;
-		marqueeRect = { x: left, y: top, width: right - left, height: bottom - top };
+		const rect = { x: left, y: top, width: right - left, height: bottom - top };
+		gesture = { phase: 'selecting', startX, startY, rect };
 		const next = new Set<string>();
 		for (const tile of grid?.querySelectorAll<HTMLElement>('[data-entry-path]') ?? []) {
 			const bounds = tile.getBoundingClientRect();
@@ -181,18 +181,11 @@
 
 	async function handleWindowMouseUp() {
 		window.removeEventListener('mousemove', handleWindowMouseMove);
-		const destination = dropTargetPath;
+		const destination = gesture.phase === 'dragging' ? gesture.destination : null;
+		if (gesture.phase === 'selecting') suppressEmptyClick = true;
+		gesture = { phase: 'idle' };
 		const paths = [...selectedPaths];
-		const didDrag = dragging;
-		dragCandidate = null;
-		dragging = false;
-		dropTargetPath = null;
-		marqueeCandidate = null;
-		if (marqueeRect) {
-			suppressEmptyClick = true;
-			marqueeRect = null;
-		}
-		if (!didDrag || destination === null || paths.length === 0) return;
+		if (destination === null || paths.length === 0) return;
 		errorMessage = '';
 		try {
 			await workspaceUi.moveWorkspaceEntries(paths, destination);
@@ -206,7 +199,7 @@
 		if (event.button !== 0 || event.target !== grid) return;
 		event.preventDefault();
 		clearSelection();
-		marqueeCandidate = { startX: event.clientX, startY: event.clientY };
+		gesture = { phase: 'grid-pressed', startX: event.clientX, startY: event.clientY };
 		window.addEventListener('mousemove', handleWindowMouseMove);
 		window.addEventListener('mouseup', handleWindowMouseUp, { once: true });
 	}
@@ -438,7 +431,7 @@
 							{entry}
 							selected={selectedPaths.has(entry.path)}
 							renaming={renamingPath === entry.path}
-							dropTarget={dropTargetPath === entry.path}
+							dropTarget={gesture.phase === 'dragging' && gesture.destination === entry.path}
 							fileUrl={entry.type === 'file' ? workspaceUi.getWorkspaceAssetUrl(entry.path) : ''}
 							onSelect={(event) => selectEntry(event, entry)}
 							onMouseDown={(event) => startItemDrag(event, entry)}
@@ -500,13 +493,14 @@
 	</div>
 {/if}
 
-{#if marqueeRect}
+{#if gesture.phase === 'selecting'}
+	{@const marqueeRect = gesture.rect}
 	<div
 		class="pointer-events-none fixed z-[9998] border border-primary-500/60 bg-primary-500/10"
 		style={`left:${marqueeRect.x}px; top:${marqueeRect.y}px; width:${marqueeRect.width}px; height:${marqueeRect.height}px`}
 	></div>
 {/if}
 
-{#if dragging}
-	<DragOverlay items={selectedEntries} x={dragX} y={dragY} />
+{#if gesture.phase === 'dragging'}
+	<DragOverlay items={selectedEntries} x={gesture.x} y={gesture.y} />
 {/if}

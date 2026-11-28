@@ -266,7 +266,11 @@ test("ProcessAgentRuntime kills a worker that never acknowledges stop", { timeou
   };
   await runtime.handleThreadMessage({ ...input, text: "__ignore_stop__" });
 
-  await assert.rejects(runtime.stop(), /Agent worker did not stop/);
+  const stopping = runtime.stop();
+  const alsoStopping = runtime.stop();
+  await assert.rejects(runtime.handleThreadMessage({ ...input, text: "During stop" }), /is stopping/);
+  await assert.rejects(stopping, /Agent worker did not stop/);
+  await alsoStopping;
   assert.equal(child.signalCode, "SIGKILL");
   assert.equal((await runtime.handleThreadMessage({ ...input, text: "After stop" })).answer, "After stop");
   await runtime.stop();

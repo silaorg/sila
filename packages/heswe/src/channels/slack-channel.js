@@ -14,6 +14,7 @@ import {
   normalizeIncomingText,
 } from "./slack/slack-input-parser.js";
 import { SlackTransport } from "./slack/slack-transport.js";
+import { RuntimeLifecycle } from "../runtime-lifecycle.js";
 import { ThreadedChannelRuntime } from "./threaded-channel-runtime.js";
 
 const SlackChannelConfigSchema = z.looseObject({
@@ -50,7 +51,7 @@ export class SlackChannel {
    *  }) => import("../agent-runtime/chat-agent-runtime.js").InProcessChatAgentRuntime;
    * }} */
   #dependencies;
-  #isRunning = false;
+  #lifecycle = new RuntimeLifecycle();
 
   /**
    * @param {string} channelPath
@@ -78,15 +79,15 @@ export class SlackChannel {
     };
   }
 
-  async run() {
-    if (this.#isRunning) {
-      return;
-    }
+  run() {
+    return this.#lifecycle.run(() => this.#start());
+  }
 
+  async #start() {
     console.log(`Starting Slack channel at: ${this.#path}`);
     if (!this.#config.enabled) {
       console.log(`Slack channel disabled at: ${this.#path}`);
-      return;
+      return false;
     }
 
     const { botUserOAuthToken, appLevelToken } = this.#config;
@@ -95,7 +96,7 @@ export class SlackChannel {
       console.log(
         `Slack channel missing tokens at ${this.#path}. Set botUserOAuthToken/appLevelToken in channel config.`,
       );
-      return;
+      return false;
     }
 
     try {
@@ -106,7 +107,7 @@ export class SlackChannel {
       });
     } catch (error) {
       console.log(`Slack channel ${error.message}`);
-      return;
+      return false;
     }
     this.#threadRuntime.setAgentRuntime(this.#agentRuntime);
 
@@ -126,11 +127,11 @@ export class SlackChannel {
       this.#botUserId = auth.user_id || null;
 
       await app.start();
-      this.#isRunning = true;
       console.log(`Slack channel connected at: ${this.#path}`);
+      return true;
     } catch (startError) {
       try {
-        await this.stop();
+        await this.#cleanup();
       } catch (stopError) {
         throw new AggregateError(
           [startError, stopError],
@@ -141,11 +142,11 @@ export class SlackChannel {
     }
   }
 
-  async stop() {
-    if (!this.#app && !this.#agentRuntime) {
-      return;
-    }
+  stop() {
+    return this.#lifecycle.stop(() => this.#cleanup());
+  }
 
+  async #cleanup() {
     const failures = [];
     try {
       await this.#app?.stop();
@@ -163,7 +164,6 @@ export class SlackChannel {
     this.#agentRuntime = null;
     this.#threadRuntime.clear();
     this.#botUserId = null;
-    this.#isRunning = false;
     console.log(`Slack channel stopped at: ${this.#path}`);
     if (failures.length) {
       throw new AggregateError(failures, "Failed to stop the Slack channel cleanly.");
@@ -175,7 +175,7 @@ export class SlackChannel {
    */
   async #handleIncomingMessage(message) {
     try {
-      if (!this.#app || !this.#transport || !isSlackUserMessage(message)) {
+      if (this.#lifecycle.phase === "stopping" || !this.#transport || !isSlackUserMessage(message)) {
         return;
       }
 

@@ -3,6 +3,7 @@ import path from "node:path";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
 import { SlackChannel } from "./channels/slack-channel.js";
 import { TelegramChannel } from "./channels/telegram-channel.js";
+import { RuntimeLifecycle } from "./runtime-lifecycle.js";
 import { CONFIG_FILE_NAME, readConfig } from "./config.js";
 import { resolveWorkspaceLanguageSelection } from "./providers.js";
 
@@ -19,7 +20,7 @@ export class Workspace {
   /** @type {Array<SlackChannel | TelegramChannel>} */
   #channels = [];
 
-  #isRunning = false;
+  #lifecycle = new RuntimeLifecycle();
 
   get name() {
     return this.#name;
@@ -38,33 +39,34 @@ export class Workspace {
   }
 
   async run() {
-    if (this.#isRunning) {
+    if (this.#lifecycle.phase !== "stopped") {
       throw new Error("Workspace is already running");
     }
-    this.#isRunning = true;
+    return this.#lifecycle.run(() => this.#start());
+  }
 
+  async #start() {
     try {
       const config = await readConfig(this.#path);
       this.#name = config.name;
       await this.logDefaultAgentLanguageSelection();
       await this.runChannels();
       console.log(`Running workspace: ${this.name} at path: ${this.path}`);
+      return true;
     } catch (error) {
       const startedChannels = this.#channels.splice(0);
       await Promise.allSettled(startedChannels.map((channel) => channel.stop()));
-      this.#isRunning = false;
       throw error;
     }
   }
 
-  async stop() {
-    if (!this.#isRunning) {
-      return;
-    }
+  stop() {
+    return this.#lifecycle.stop(() => this.#stopChannels());
+  }
 
+  async #stopChannels() {
     const channels = this.#channels.splice(0);
     const results = await Promise.allSettled(channels.map((channel) => channel.stop()));
-    this.#isRunning = false;
 
     const failures = results
       .filter((result) => result.status === "rejected")

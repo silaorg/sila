@@ -20,13 +20,13 @@
 	let provider = $state('auto');
 	let model = $state('auto');
 	let loading = $state(true);
-	let savingPreferences = $state(false);
-	let savingProviderId = $state<string | null>(null);
+	type Save = { phase: 'idle' } | { phase: 'preferences' } | { phase: 'provider'; id: string };
+	let save = $state<Save>({ phase: 'idle' });
 	let errorMessage = $state('');
 	let saved = $state(false);
 	let loadRequest = 0;
 
-	const busy = $derived(savingPreferences || savingProviderId !== null);
+	const busy = $derived(save.phase !== 'idle');
 	const languageProviders = $derived(
 		settings?.providers.filter((item) => item.kind === 'language') ?? []
 	);
@@ -62,7 +62,7 @@
 		event.preventDefault();
 		const workspaceId = workspaceUi.currentWorkspaceId;
 		if (!workspaceId || busy) return;
-		savingPreferences = true;
+		save = { phase: 'preferences' };
 		saved = false;
 		errorMessage = '';
 		try {
@@ -75,14 +75,14 @@
 		} catch (error) {
 			setError(error);
 		} finally {
-			savingPreferences = false;
+			save = { phase: 'idle' };
 		}
 	}
 
 	async function updateProviderKey(providerId: string, apiKey: string | null) {
 		const workspaceId = workspaceUi.currentWorkspaceId;
 		if (!workspaceId || busy) return false;
-		savingProviderId = providerId;
+		save = { phase: 'provider', id: providerId };
 		errorMessage = '';
 		try {
 			applySettings(await updateWorkspaceModelSettings(workspaceId, {
@@ -95,7 +95,7 @@
 			setError(error);
 			return false;
 		} finally {
-			savingProviderId = null;
+			save = { phase: 'idle' };
 		}
 	}
 
@@ -141,7 +141,7 @@
 				{#each providers as item (item.id)}
 					<ModelProviderCard
 						provider={item}
-						busy={savingProviderId === item.id}
+						busy={save.phase === 'provider' && save.id === item.id}
 						onConnect={(id, key) => updateProviderKey(id, key)}
 						onDisconnect={(id) => updateProviderKey(id, null)}
 					/>
@@ -193,7 +193,7 @@
 						class="btn preset-filled-primary-500"
 						disabled={busy || (provider !== 'auto' && !model.trim())}
 					>
-						{savingPreferences ? 'Saving…' : 'Save preferences'}
+						{save.phase === 'preferences' ? 'Saving…' : 'Save preferences'}
 					</button>
 				</div>
 			</form>

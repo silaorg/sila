@@ -47,11 +47,10 @@ export class ProcessAgentRuntime {
   #workerWorkspacePath;
   #environment;
   #launchWorker;
-  #child = null;
-  #exitPromise = null;
+  /** @type {{ phase: "idle" } | { phase: "running" | "stopping", child: import("node:child_process").ChildProcessWithoutNullStreams, exited: Promise<void> }} */
+  #worker = { phase: "idle" };
   #nextRequestId = 1;
   #pending = new Map();
-  #stopping = false;
 
   constructor(options = {}) {
     if (typeof options.workspacePath !== "string" || !options.workspacePath) {
@@ -100,34 +99,26 @@ export class ProcessAgentRuntime {
   }
 
   async stop() {
-    if (!this.#child) {
-      return;
-    }
-    if (this.#stopping) {
-      await this.#exitPromise;
-      return;
-    }
+    if (this.#worker.phase === "idle") return;
+    const { child, exited } = this.#worker;
+    if (this.#worker.phase === "stopping") return exited;
 
-    this.#stopping = true;
-    const child = this.#child;
-    const exitPromise = this.#exitPromise;
+    this.#worker = { phase: "stopping", child, exited };
     try {
       const shutdown = this.#request("stop", {}).then(() => {
         child.stdin.end();
-        return exitPromise;
+        return exited;
       });
       await withTimeout(shutdown, STOP_TIMEOUT_MS, "Agent worker did not stop.");
     } catch (error) {
       child.kill("SIGKILL");
-      await exitPromise.catch(() => {});
+      await exited;
       throw error;
-    } finally {
-      this.#stopping = false;
     }
   }
 
   #request(method, input, callbacks = {}) {
-    if (this.#stopping && method !== "stop") {
+    if (this.#worker.phase === "stopping" && method !== "stop") {
       return Promise.reject(new Error("Agent worker is stopping."));
     }
     const child = this.#ensureChild();
@@ -151,8 +142,8 @@ export class ProcessAgentRuntime {
   }
 
   #ensureChild() {
-    if (this.#child) {
-      return this.#child;
+    if (this.#worker.phase !== "idle") {
+      return this.#worker.child;
     }
 
     const child = this.#launchWorker({
@@ -183,21 +174,18 @@ export class ProcessAgentRuntime {
       workerError ??= error;
       child.kill("SIGKILL");
     });
-    this.#exitPromise = new Promise((resolve) => {
+    const exited = new Promise((resolve) => {
       child.once("close", (code, signal) => {
         lines.close();
-        if (this.#child === child) {
-          this.#child = null;
-          this.#exitPromise = null;
-        }
+        this.#worker = { phase: "idle" };
         if (this.#pending.size) {
           const detail = signal ? `signal ${signal}` : `code ${code}`;
           this.#fail(workerError ?? new Error(`Agent worker exited with ${detail}.`));
         }
-        resolve({ code, signal });
+        resolve();
       });
     });
-    this.#child = child;
+    this.#worker = { phase: "running", child, exited };
     return child;
   }
 

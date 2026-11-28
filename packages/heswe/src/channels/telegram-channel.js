@@ -23,6 +23,7 @@ import {
 import { storeTelegramFile } from "./telegram/telegram-file-store.js";
 import { transcribeAudioFile } from "./telegram/telegram-transcriber.js";
 import { TelegramTransport } from "./telegram/telegram-transport.js";
+import { RuntimeLifecycle } from "../runtime-lifecycle.js";
 import { ThreadedChannelRuntime } from "./threaded-channel-runtime.js";
 
 const TelegramChannelConfigSchema = z.looseObject({
@@ -45,7 +46,7 @@ export class TelegramChannel {
   #agentRuntime = null;
   /** @type {ThreadedChannelRuntime} */
   #threadRuntime;
-  #isRunning = false;
+  #lifecycle = new RuntimeLifecycle();
   /** @type {{
    *  createBot: (token: string) => Promise<any>;
    *  createOpenAiClient: (apiKey: string) => any;
@@ -90,20 +91,20 @@ export class TelegramChannel {
     };
   }
 
-  async run() {
-    if (this.#isRunning) {
-      return;
-    }
+  run() {
+    return this.#lifecycle.run(() => this.#start());
+  }
 
+  async #start() {
     console.log(`Starting Telegram channel at: ${this.#path}`);
     if (!this.#config.enabled) {
       console.log(`Telegram channel disabled at: ${this.#path}`);
-      return;
+      return false;
     }
 
     if (!this.#config.botToken) {
       console.log(`Telegram channel missing bot token at ${this.#path}. Set botToken in channel config.`);
-      return;
+      return false;
     }
 
     try {
@@ -114,7 +115,7 @@ export class TelegramChannel {
       });
     } catch (error) {
       console.log(`Telegram channel ${error.message}`);
-      return;
+      return false;
     }
 
     try {
@@ -144,13 +145,13 @@ export class TelegramChannel {
         : `id=${botInfo?.id ?? "unknown"}`;
       console.log(`Telegram bot authenticated as ${botIdentity}.`);
 
-      this.#isRunning = true;
       void Promise.resolve(bot.launch({ dropPendingUpdates: false }))
         .catch((error) => this.#handleLaunchFailure(bot, error));
       console.log(`Telegram channel connected at: ${this.#path}`);
+      return true;
     } catch (startError) {
       try {
-        await this.stop();
+        await this.#cleanup();
       } catch (stopError) {
         throw new AggregateError(
           [startError, stopError],
@@ -161,11 +162,11 @@ export class TelegramChannel {
     }
   }
 
-  async stop() {
-    if (!this.#bot && !this.#agentRuntime) {
-      return;
-    }
+  stop() {
+    return this.#lifecycle.stop(() => this.#cleanup());
+  }
 
+  async #cleanup() {
     const failures = [];
     try {
       if (this.#bot && typeof this.#bot.stop === "function") {
@@ -186,7 +187,6 @@ export class TelegramChannel {
     this.#openai = null;
     this.#agentRuntime = null;
     this.#threadRuntime.clear();
-    this.#isRunning = false;
     console.log(`Telegram channel stopped at: ${this.#path}`);
     if (failures.length) {
       throw new AggregateError(failures, "Failed to stop the Telegram channel cleanly.");
@@ -198,7 +198,7 @@ export class TelegramChannel {
    */
   async #handleTextMessage(ctx) {
     try {
-      if (!this.#bot || !this.#transport || !isTelegramUserTextMessage(ctx)) {
+      if (this.#lifecycle.phase === "stopping" || !this.#transport || !isTelegramUserTextMessage(ctx)) {
         return;
       }
 
@@ -228,7 +228,7 @@ export class TelegramChannel {
    */
   async #handleAttachmentMessage(ctx, kind) {
     try {
-      if (!this.#bot || !this.#transport || !isTelegramAttachmentMessage(ctx)) {
+      if (this.#lifecycle.phase === "stopping" || !this.#transport || !isTelegramAttachmentMessage(ctx)) {
         return;
       }
 
@@ -262,7 +262,7 @@ export class TelegramChannel {
    */
   async #handleAudioMessage(ctx, kind) {
     try {
-      if (!this.#bot || !this.#transport || !isTelegramAudioMessage(ctx, kind)) {
+      if (this.#lifecycle.phase === "stopping" || !this.#transport || !isTelegramAudioMessage(ctx, kind)) {
         return;
       }
 
