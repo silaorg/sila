@@ -32,6 +32,20 @@ test("streams workspace files with private, sandboxed response headers", async (
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 
+test("allows the app to frame a sandboxed PDF preview", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-pdf-response-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const absolutePath = path.join(directory, "report.pdf");
+  const content = Buffer.from("%PDF-1.7\n%%EOF\n");
+  await fs.writeFile(absolutePath, content);
+
+  const response = createFileResponse({
+    absolutePath, name: "report.pdf", mimeType: "application/pdf", size: content.length,
+  });
+  assert.equal(response.headers.get("content-security-policy"), "sandbox; frame-ancestors 'self'");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
+});
+
 /** @param {unknown} error @returns {error is { status: number }} */
 function hasStatus(error) {
   return (

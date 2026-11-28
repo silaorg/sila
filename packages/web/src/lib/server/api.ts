@@ -18,7 +18,9 @@ export function createFileResponse(file: {
 			'content-length': String(file.size),
 			'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
 			'cache-control': 'private, max-age=60',
-			'content-security-policy': 'sandbox',
+			'content-security-policy': file.mimeType === 'application/pdf'
+				? "sandbox; frame-ancestors 'self'"
+				: 'sandbox',
 			'x-content-type-options': 'nosniff'
 		}
 	});
