@@ -9,6 +9,8 @@ const DEFAULT_IDLE_TTL_MS = readPositiveNumber(process.env.PTY_IDLE_TTL_MS, 30 *
 const DEFAULT_MAX_OUTPUT_BYTES = readPositiveNumber(process.env.PTY_MAX_OUTPUT_BYTES, 256 * 1024);
 const DEFAULT_DEFAULT_CWD = process.cwd();
 
+const IDLE_COMMAND = Object.freeze({ phase: "idle" });
+
 const DEFAULT_SESSION_ENV = {
   TERM: "dumb",
   PAGER: "cat",
@@ -154,7 +156,7 @@ export class PTYShellSessionManager {
     return {
       running: true,
       cwd: session.cwd,
-      busy: session.busy,
+      busy: session.command.phase === "running",
       idleSeconds: Math.floor(idleMs / 1000),
       ttlSeconds: Math.floor(this.idleTtlMs / 1000),
     };
@@ -187,9 +189,8 @@ export class PTYShellSessionManager {
       pty,
       cwd: this.defaultCwd,
       lastUsedAt: Date.now(),
-      busy: false,
+      command: IDLE_COMMAND,
       idleTimer: null,
-      pending: null,
     };
 
     pty.onData((data) => this.onPtyData(session, data));
@@ -213,17 +214,15 @@ export class PTYShellSessionManager {
 
     this.clearIdleTimer(session);
 
-    if (session.pending) {
-      this.finishPending(session, {
-        error: `PTY session stopped (${reason})`,
-        exitCode: 130,
-        stdout: "",
-        stderr: "",
-        cwd: session.cwd,
-        truncated: false,
-        timedOut: false,
-      });
-    }
+    this.finishPending(session, {
+      error: `PTY session stopped (${reason})`,
+      exitCode: 130,
+      stdout: "",
+      stderr: "",
+      cwd: session.cwd,
+      truncated: false,
+      timedOut: false,
+    });
 
     try {
       session.pty.kill();
@@ -254,12 +253,11 @@ export class PTYShellSessionManager {
     if (!session) {
       throw new Error('PTY session is not running. Use "shell start" first.');
     }
-    if (session.busy || session.pending) {
+    if (session.command.phase === "running") {
       throw new Error("PTY session is busy with another command. Try again in a moment.");
     }
 
     this.touchSession(session);
-    session.busy = true;
 
     const commandId = uniqueId();
     const startToken = `__HESWE_CMD_START_${commandId}__`;
@@ -279,7 +277,8 @@ export class PTYShellSessionManager {
         this.resetSession(key);
       }, this.commandTimeoutMs);
 
-      session.pending = {
+      session.command = {
+        phase: "running",
         startToken,
         endToken,
         buffer: "",
@@ -297,14 +296,19 @@ export class PTYShellSessionManager {
         `printf '\\n${endToken}:%s:%s\\n' "$__HESWE_EXIT" "$__HESWE_CWD"; ` +
         `unset __HESWE_ESC __HESWE_CMD __HESWE_EXIT __HESWE_CWD`;
 
-      session.pty.write(`${wrapped}\n`);
+      try {
+        session.pty.write(`${wrapped}\n`);
+      } catch (error) {
+        this.#clearRunningCommand(session);
+        throw error;
+      }
     });
   }
 
   onPtyData(session, data) {
-    if (!session.pending) return;
+    const pending = session.command;
+    if (pending.phase !== "running") return;
 
-    const pending = session.pending;
     pending.buffer += data;
 
     const startIndex = findTokenLineIndex(pending.buffer, pending.startToken);
@@ -342,16 +346,14 @@ export class PTYShellSessionManager {
   }
 
   onPtyExit(session) {
-    if (session.pending) {
-      this.finishPending(session, {
-        stdout: "",
-        stderr: "PTY session terminated unexpectedly",
-        exitCode: 1,
-        cwd: session.cwd,
-        truncated: false,
-        timedOut: false,
-      });
-    }
+    this.finishPending(session, {
+      stdout: "",
+      stderr: "PTY session terminated unexpectedly",
+      exitCode: 1,
+      cwd: session.cwd,
+      truncated: false,
+      timedOut: false,
+    });
     this.clearIdleTimer(session);
     if (this.sessions.get(session.sessionId) === session) {
       this.sessions.delete(session.sessionId);
@@ -359,19 +361,22 @@ export class PTYShellSessionManager {
   }
 
   finishPending(session, result) {
-    if (!session.pending) return;
-    const pending = session.pending;
-    clearTimeout(pending.timeoutTimer);
-    session.pending = null;
-    session.busy = false;
+    const pending = session.command;
+    if (pending.phase !== "running") return;
+    this.#clearRunningCommand(session);
     pending.resolve(result);
+  }
+
+  #clearRunningCommand(session) {
+    clearTimeout(session.command.timeoutTimer);
+    session.command = IDLE_COMMAND;
   }
 
   touchSession(session) {
     session.lastUsedAt = Date.now();
     this.clearIdleTimer(session);
     session.idleTimer = setTimeout(() => {
-      if (session.busy) {
+      if (session.command.phase === "running") {
         this.touchSession(session);
         return;
       }

@@ -1,5 +1,5 @@
 import { describe, it } from "node:test";
-import { strictEqual } from "node:assert";
+import { rejects, strictEqual } from "node:assert";
 import {
   PTYShellSessionManager,
   looksInteractiveCommand,
@@ -36,10 +36,27 @@ describe("ptyShellSessionManager helpers", () => {
     strictEqual(manager.maxOutputBytes > 0, true);
   });
 
+  it("returns to idle when the terminal rejects a command write", async (t) => {
+    const manager = new PTYShellSessionManager();
+    const session = {
+      sessionId: "thread",
+      command: { phase: "idle" },
+      pty: {
+        write() { throw new Error("terminal write failed"); },
+        kill() {},
+      },
+    };
+    manager.sessions.set("thread", session);
+    t.after(() => manager.stopAll());
+
+    await rejects(manager.execute("thread", "echo hello"), /terminal write failed/);
+    strictEqual(manager.getStatus("thread").busy, false);
+  });
+
   it("keeps a replacement shell when the previous shell exits after a reset", () => {
     const manager = new PTYShellSessionManager();
-    const previous = { sessionId: "thread" };
-    const replacement = { sessionId: "thread" };
+    const previous = { sessionId: "thread", command: { phase: "idle" } };
+    const replacement = { sessionId: "thread", command: { phase: "idle" } };
     manager.sessions.set("thread", replacement);
 
     manager.onPtyExit(previous);
