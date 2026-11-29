@@ -105,35 +105,6 @@ async function handleTextEdit(fullPath, inputPath, operation, content, search, r
   return { status: "failed", output: `Unsupported text operation: ${operation}` };
 }
 
-async function resolveWorkbook(fullPath, operation) {
-  const workbook = new ExcelJS.Workbook();
-  const extension = path.extname(fullPath).toLowerCase();
-  const fileExists = fs.existsSync(fullPath);
-
-  if (!fileExists) {
-    return { workbook, extension };
-  }
-
-  if (extension === ".xlsx") {
-    const loadResult = await loadWorkbookWithFallback(workbook, fullPath, extension);
-    return { workbook, extension, warning: loadResult.warning };
-  }
-
-  if (extension === ".csv") {
-    await workbook.csv.readFile(fullPath);
-    return { workbook, extension };
-  }
-
-  if (extension === ".xls") {
-    throw new Error("Unsupported format .xls. Please export as .xlsx.");
-  }
-
-  if (operation !== "write") {
-    throw new Error(`Unsupported spreadsheet file extension: ${extension || "(none)"}`);
-  }
-
-  return { workbook, extension };
-}
 function ensureWorksheet(workbook, sheetName) {
   const normalizedName = normalizeWorksheetName(sheetName, "");
   if (normalizedName.length > 0) {
@@ -181,16 +152,19 @@ async function handleExcelEdit(
   sheet,
   allowLossySpreadsheetFallback,
 ) {
-  const extension = path.extname(fullPath).toLowerCase();
+  const extension = path.extname(fullPath).toLowerCase() || ".xlsx";
   if (extension === ".xls") {
     return { status: "failed", output: "Unsupported format .xls. Please export as .xlsx." };
   }
-  if (extension && extension !== ".xlsx" && extension !== ".csv") {
+  if (extension !== ".xlsx" && extension !== ".csv") {
     return { status: "failed", output: "Spreadsheet editing supports .xlsx and .csv files." };
   }
 
-  const { workbook, extension: detectedExtension, warning } = await resolveWorkbook(fullPath, operation);
-  if (warning && detectedExtension === ".xlsx" && !allowLossySpreadsheetFallback) {
+  const workbook = new ExcelJS.Workbook();
+  const { warning } = fs.existsSync(fullPath)
+    ? await loadWorkbookWithFallback(workbook, fullPath, extension)
+    : {};
+  if (warning && !allowLossySpreadsheetFallback) {
     return lossyFallbackBlockedResult(warning);
   }
   let worksheet = ensureWorksheet(workbook, extension === ".csv" ? undefined : sheet);
@@ -201,14 +175,14 @@ async function handleExcelEdit(
     workbook.removeWorksheet(worksheet.id);
     worksheet = workbook.addWorksheet(name);
     worksheet.addRows(rows);
-    await saveWorkbook(workbook, fullPath, detectedExtension);
+    await saveWorkbook(workbook, fullPath, extension);
     return withWarning({ status: "completed", output: `Wrote spreadsheet ${inputPath}` }, warning);
   }
 
   if (operation === "append_row") {
     const rowData = parseSpreadsheetPayload(content);
     worksheet.addRow(rowData);
-    await saveWorkbook(workbook, fullPath, detectedExtension);
+    await saveWorkbook(workbook, fullPath, extension);
     return withWarning({ status: "completed", output: `Appended row to ${inputPath}` }, warning);
   }
 
@@ -217,7 +191,7 @@ async function handleExcelEdit(
       return { status: "failed", output: "operation=update_cell requires a cell address (example: A1)." };
     }
     worksheet.getCell(cell).value = parseCellValue(content);
-    await saveWorkbook(workbook, fullPath, detectedExtension);
+    await saveWorkbook(workbook, fullPath, extension);
     return withWarning(
       { status: "completed", output: `Updated cell ${cell} in ${inputPath}` },
       warning,

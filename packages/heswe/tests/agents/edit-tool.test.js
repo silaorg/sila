@@ -123,6 +123,20 @@ describe("editTool", () => {
     strictEqual(sheet.getCell("B4").value.formula, "B2+B3");
   });
 
+  it("preserves other sheets when editing an extensionless Excel workbook", async () => {
+    const tool = createToolEditDocument({ baseDir: tempDir });
+    const edit = (input) => tool.handler({ path: "ledger", type: "excel", ...input });
+
+    strictEqual((await edit({ operation: "write", sheet: "Budget", content: '[["Plan"]]' })).status, "completed");
+    strictEqual((await edit({ operation: "write", sheet: "Notes", content: '[["Draft"]]' })).status, "completed");
+    strictEqual((await edit({ operation: "update_cell", sheet: "Notes", cell: "A1", content: "Final" })).status, "completed");
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(path.join(tempDir, "ledger"));
+    strictEqual(workbook.getWorksheet("Budget").getCell("A1").value, "Plan");
+    strictEqual(workbook.getWorksheet("Notes").getCell("A1").value, "Final");
+  });
+
   it("edits the single CSV table even when a worksheet name is supplied", async () => {
     const tool = createToolEditDocument({ baseDir: tempDir });
     const csvPath = path.join(tempDir, "items.csv");
