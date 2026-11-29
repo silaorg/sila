@@ -111,17 +111,19 @@ export function createToolWebSearch(options = {}) {
         };
       }
 
-      const results = Array.isArray(parsed?.results)
-        ? parsed.results.slice(0, payload.numResults).map((item) => ({
-            title: toTextOrNull(item?.title),
-            url: toTextOrNull(item?.url),
-            publishedDate: toTextOrNull(item?.publishedDate),
-            author: toTextOrNull(item?.author),
-            score: toFiniteNumberOrNull(item?.score),
-            summary: truncateText(item?.summary, EXCERPT_LIMIT),
-            excerpt: truncateText(item?.text || toHighlightsText(item?.highlights), EXCERPT_LIMIT),
-          }))
-        : [];
+      if (!Array.isArray(parsed?.results)) {
+        return { status: "failed", error: "Exa web search response is missing a results array." };
+      }
+
+      const results = parsed.results.slice(0, payload.numResults).map((item) => ({
+        title: toTextOrNull(item?.title),
+        url: toTextOrNull(item?.url),
+        publishedDate: toTextOrNull(item?.publishedDate),
+        author: toTextOrNull(item?.author),
+        score: toFiniteNumberOrNull(item?.score),
+        summary: truncateText(item?.summary, EXCERPT_LIMIT),
+        excerpt: truncateText(item?.text || toHighlightsText(item?.highlights), EXCERPT_LIMIT),
+      }));
 
       return {
         status: "ok",

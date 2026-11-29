@@ -75,6 +75,21 @@ describe("createToolWebSearch", () => {
     }
   });
 
+  it("distinguishes missing search results from a successful empty search", async (t) => {
+    const tool = createToolWebSearch({ environment: { EXA_API_KEY: "test" } });
+    const search = () => tool.handler({ query: "example" });
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+
+    const invalid = await search();
+    assert.equal(invalid.status, "failed");
+    assert.match(invalid.error, /results array/);
+
+    fetch.mock.mockImplementation(async () => Response.json({ results: [] }));
+    const empty = await search();
+    assert.equal(empty.status, "ok");
+    assert.equal(empty.resultCount, 0);
+  });
+
   it("returns only the requested top results when the provider sends extra matches", async (t) => {
     const matches = [{ title: "First" }, { title: "Second" }];
     t.mock.method(globalThis, "fetch", async () => Response.json({ results: matches }));
