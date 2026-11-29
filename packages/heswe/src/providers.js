@@ -5,6 +5,7 @@ import { z } from "zod";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
 import { createMockLanguageProvider } from "./mock-language-provider.js";
 import {
+  ENV_VALUE_PATTERN,
   readEnvValue,
   readWorkspaceEnvironment,
   readWorkspaceEnvValue,
@@ -139,7 +140,7 @@ const ModelSettingsUpdateSchema = z.strictObject({
   model: z.string().trim().min(1).max(200),
   apiKeys: z.record(
     z.string(),
-    z.union([z.string().trim().max(10_000), z.null()]),
+    z.string().trim().max(10_000).regex(ENV_VALUE_PATTERN, "API key contains unsupported characters.").nullable(),
   ).default({}),
 });
 
