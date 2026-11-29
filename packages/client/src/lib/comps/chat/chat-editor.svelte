@@ -88,6 +88,10 @@
 		requestAnimationFrame(() => view?.focus());
 	}
 
+	export function focus() {
+		view?.focus();
+	}
+
 	export function insertFileMentionAtCursor(file: FileMention) {
 		if (!view) return;
 		const mention = view.state.schema.nodes.mention.create({
@@ -214,6 +218,8 @@
 				if (markdown !== value) onChange?.(markdown);
 			},
 			editable: () => !disabled,
+			// Preserve focus when sending temporarily removes contenteditable.
+			attributes: { tabindex: disabled ? '-1' : '0' },
 			handleDOMEvents: {
 				focus() {
 					onFocusChange?.(true);
@@ -235,7 +241,7 @@
 	$effect(() => {
 		const editable = !disabled;
 		if (!view) return;
-		view.setProps({ editable: () => editable });
+		view.setProps({ editable: () => editable, attributes: { tabindex: editable ? '0' : '-1' } });
 		if (!editable) closeMention();
 	});
 	onMount(initializeEditor);

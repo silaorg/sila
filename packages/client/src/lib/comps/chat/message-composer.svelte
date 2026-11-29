@@ -31,7 +31,7 @@
 	let query = $state('');
 	let attachmentMenuOpen = $state(false);
 	let fileInput: HTMLInputElement | null = $state(null);
-	let editor: { insertFileMentionAtCursor: (file: FileMention) => void } | null = $state(null);
+	let editor: { focus: () => void; insertFileMentionAtCursor: (file: FileMention) => void } | null = $state(null);
 	let attachments = $state<Array<{
 		file: WorkspaceFile;
 		url: string;
@@ -307,7 +307,10 @@
 					class:opacity-50={!canSend}
 					disabled={!canSend}
 					aria-label="Send"
-					onclick={() => void send()}
+					onclick={() => {
+						editor?.focus();
+						void send();
+					}}
 				>
 					<Send size={20} />
 				</button>
