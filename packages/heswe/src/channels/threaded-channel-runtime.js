@@ -109,32 +109,23 @@ export class ThreadedChannelRuntime {
     }
 
     if (result.responded && result.answer && typeof input.sendReply === "function") {
-      const deliveryId = randomUUID();
+      const delivery = { type: "delivery", deliveryId: randomUUID(), channel: this.#channelName };
       await this.#threadStore.appendEvent(threadDir, {
-        type: "delivery",
-        deliveryId,
-        channel: this.#channelName,
+        ...delivery,
         status: "pending",
         text: result.answer,
       });
       try {
         await input.sendReply(result.answer, result);
-        await this.#threadStore.appendEvent(threadDir, {
-          type: "delivery",
-          deliveryId,
-          channel: this.#channelName,
-          status: "sent",
-        });
       } catch (error) {
         await this.#threadStore.appendEvent(threadDir, {
-          type: "delivery",
-          deliveryId,
-          channel: this.#channelName,
+          ...delivery,
           status: "failed",
           error: error instanceof Error ? error.message : String(error),
         });
         throw error;
       }
+      await this.#threadStore.appendEvent(threadDir, { ...delivery, status: "sent" });
     }
 
     return result;
