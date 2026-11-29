@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const DOT_ENV_FILE_NAME = ".env";
+export const ENV_VALUE_PATTERN = /^[^\u0000\r\n]*$/;
 
 export function getWorkspaceEnvPath(workspacePath) {
   return path.join(workspacePath, DOT_ENV_FILE_NAME);
@@ -33,7 +34,7 @@ export async function updateWorkspaceEnvironment(workspacePath, changes) {
       throw new Error(`Environment value for ${name} must be a string or null.`);
     }
     const normalizedValue = typeof value === "string" ? value.trim() : null;
-    if (normalizedValue && /[\u0000\r\n]/.test(normalizedValue)) {
+    if (normalizedValue && !ENV_VALUE_PATTERN.test(normalizedValue)) {
       throw new Error(`Environment value for ${name} contains unsupported characters.`);
     }
     return [name, normalizedValue || null];

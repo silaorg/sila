@@ -300,6 +300,21 @@ test("AppWorkspaceService retries runtime creation after a startup failure", asy
   assert.deepEqual(result, { responded: false, answer: "" });
 });
 
+test("an invalid API key leaves the selected model and saved keys intact", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const service = new AppWorkspaceService({ workspacePath });
+  const previous = await service.updateModelSettings({
+    provider: "openai", model: "previous-model", apiKeys: { openai: "previous-key" },
+  });
+
+  await assert.rejects(service.updateModelSettings({
+    provider: "anthropic", model: "new-model", apiKeys: { anthropic: "first\nsecond" },
+  }), { code: "invalid_input", message: "API key contains unsupported characters." });
+  assert.deepEqual(await service.getModelSettings(), previous);
+  assert.equal(await fs.readFile(path.join(workspacePath, ".env"), "utf8"), 'OPENAI_API_KEY="previous-key"\n');
+});
+
 test("updating model settings restarts the cached agent runtime", async () => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-"));
   let runtimeCreations = 0;
