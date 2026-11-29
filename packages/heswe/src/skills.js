@@ -48,13 +48,9 @@ async function loadSkillsFromDirectory(skillsDirPath) {
   for (const entry of sortedEntries) {
     const skillDirPath = path.join(skillsDirPath, entry.name);
     const skillFilePath = path.join(skillDirPath, SKILL_FILE_NAME);
-    const raw = await readFileOrNull(skillFilePath);
-
-    if (raw === null) {
-      continue;
-    }
 
     try {
+      const raw = await fs.readFile(skillFilePath, "utf8");
       const parsed = parseAndValidateSkillFile(raw, entry.name);
       skills.push({
         name: parsed.name,
@@ -62,6 +58,7 @@ async function loadSkillsFromDirectory(skillsDirPath) {
         skillFilePath,
       });
     } catch (error) {
+      if (error.code === "ENOENT") continue;
       console.warn(`Skipping invalid skill at ${skillFilePath}: ${error.message}`);
     }
   }
@@ -183,17 +180,6 @@ function validateSkillName(name, directoryName) {
 function validateSkillDescription(description) {
   if (!description.length || description.length > 1024) {
     throw new Error("description must be between 1 and 1024 characters");
-  }
-}
-
-async function readFileOrNull(filePath) {
-  try {
-    return await fs.readFile(filePath, "utf8");
-  } catch (error) {
-    if (error && error.code === "ENOENT") {
-      return null;
-    }
-    throw error;
   }
 }
 

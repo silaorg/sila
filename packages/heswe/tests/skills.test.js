@@ -10,6 +10,7 @@ test("loadSkillIndex returns valid skills and skips invalid ones", async () => {
   const workspaceDir = path.join(tempRoot, "workspace");
   const skillsDir = path.join(workspaceDir, "skills");
 
+  await fs.mkdir(path.join(skillsDir, "broken-skill", "SKILL.md"), { recursive: true });
   await fs.mkdir(path.join(skillsDir, "code-review"), { recursive: true });
   await fs.writeFile(
     path.join(skillsDir, "code-review", "SKILL.md"),
