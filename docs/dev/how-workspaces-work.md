@@ -61,7 +61,7 @@ before returning a thread. Agents can access the whole workspace filesystem;
 these directories do not isolate users from agent shell commands.
 
 `messages.jsonl` is an append-only event log. Heswe AI never rewrites existing log
-bytes. Old `messages.json` arrays are migrated when first read. `state.json`
+bytes. Old `messages.json` arrays are migrated on the first read or append. `state.json`
 contains mutable metadata and is replaced atomically.
 
 ## Agent extensions

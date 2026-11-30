@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { LangMessage } from "aiwrapper";
@@ -40,20 +41,10 @@ export class ThreadStore {
       return parseThreadEvents(primaryRaw, primaryPath, THREAD_MESSAGES_FILE_NAME);
     }
 
-    const legacyPath = path.join(threadDir, LEGACY_THREAD_MESSAGES_FILE_NAME);
-    const legacyRaw = await readFileOrNull(legacyPath);
-    if (typeof legacyRaw !== "string") {
-      return [];
-    }
+    if (!await migrateLegacyHistory(threadDir, primaryPath)) return [];
 
-    const messages = parseLegacyThreadMessages(
-      legacyRaw,
-      legacyPath,
-      LEGACY_THREAD_MESSAGES_FILE_NAME,
-    );
-    const events = messages.map(createMessageEvent);
-    await migrateLegacyEvents(primaryPath, events);
-    return events;
+    const migrated = await fs.readFile(primaryPath, "utf8");
+    return parseThreadEvents(migrated, primaryPath, THREAD_MESSAGES_FILE_NAME);
   }
 
   async appendMessages(threadDir, messages) {
@@ -77,20 +68,35 @@ async function appendEvents(threadDir, events) {
   await fs.mkdir(threadDir, { recursive: true });
   const filePath = path.join(threadDir, THREAD_MESSAGES_FILE_NAME);
   const payload = `${events.map((event) => JSON.stringify(event)).join("\n")}\n`;
-  await fs.appendFile(filePath, payload, "utf8");
+  try {
+    await fs.appendFile(filePath, payload, { flag: constants.O_WRONLY | constants.O_APPEND });
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    await migrateLegacyHistory(threadDir, filePath);
+    await fs.appendFile(filePath, payload, "utf8");
+  }
 }
 
-async function migrateLegacyEvents(primaryPath, events) {
-  const payload = events.length
-    ? `${events.map((event) => JSON.stringify(event)).join("\n")}\n`
-    : "";
+async function migrateLegacyHistory(threadDir, primaryPath) {
+  const legacyPath = path.join(threadDir, LEGACY_THREAD_MESSAGES_FILE_NAME);
+  const raw = await readFileOrNull(legacyPath);
+  if (raw === null) return false;
+
+  const messages = parseLegacyThreadMessages(raw, legacyPath, LEGACY_THREAD_MESSAGES_FILE_NAME);
+  const payload = messages.map((message) => `${JSON.stringify(createMessageEvent(message))}\n`).join("");
+  const temporaryPath = `${primaryPath}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(primaryPath, payload, { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    if (!error || error.code !== "EEXIST") {
-      throw error;
+    await fs.writeFile(temporaryPath, payload, { flag: "wx" });
+    // Publish the complete history only if a concurrent migration hasn't already won.
+    try {
+      await fs.link(temporaryPath, primaryPath);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
     }
+  } finally {
+    await fs.rm(temporaryPath, { force: true });
   }
+  return true;
 }
 
 async function readFileOrNull(filePath) {

@@ -85,6 +85,31 @@ describe("ThreadStore", () => {
     equal(lines[0].message.items[0].text, "legacy");
   });
 
+  it("preserves legacy messages when an append happens before the first read", async (context) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
+    context.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const legacy = [{ role: "user", items: [{ type: "text", text: "old message" }] }];
+    await fs.writeFile(path.join(threadDir, "messages.json"), JSON.stringify(legacy));
+    const store = new ThreadStore();
+
+    await store.appendMessages(threadDir, [new LangMessage("assistant", "reply")]);
+
+    deepEqual((await store.loadMessages(threadDir)).map((message) => message.text), ["old message", "reply"]);
+  });
+
+  it("returns the persisted event identities to concurrent first readers", async (context) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
+    context.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const legacy = [{ role: "user", items: [{ type: "text", text: "first" }] }];
+    await fs.writeFile(path.join(threadDir, "messages.json"), JSON.stringify(legacy));
+    const store = new ThreadStore();
+
+    const histories = await Promise.all(Array.from({ length: 8 }, () => store.loadEvents(threadDir)));
+    const saved = await store.loadEvents(threadDir);
+    equal(saved.length, 1);
+    for (const history of histories) deepEqual(history, saved);
+  });
+
   it("preserves existing bytes and appends only new events", async () => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
     const store = new ThreadStore();
