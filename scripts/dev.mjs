@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
   linkSync,
   mkdirSync,
@@ -250,36 +251,43 @@ export async function runDev({
   desktopBuilt = false,
 } = {}) {
   const reservation = await reserveAvailablePortPair({ dashboardEnabled });
-  const { apiPort, dashboardPort } = reservation;
-  const apiUrl = `http://${DEV_HOST}:${apiPort}`;
-  const dashboardUrl = `http://${DEV_HOST}:${dashboardPort}`;
+  try {
+    const { apiPort, dashboardPort } = reservation;
+    const apiUrl = `http://${DEV_HOST}:${apiPort}`;
+    const dashboardUrl = `http://${DEV_HOST}:${dashboardPort}`;
 
-  console.log("");
-  console.log("Heswe AI dev stack");
-  console.log(`  API:       ${apiUrl}`);
-  if (dashboardEnabled) {
-    console.log(`  ${desktopEnabled ? "Desktop" : "Dashboard"}: ${dashboardUrl}`);
-  }
-  if (apiPort !== DEFAULT_API_PORT) {
-    console.log(`  Ports ${DEFAULT_API_PORT}/${DEFAULT_API_PORT + 1} were unavailable.`);
-  }
-  console.log("");
+    console.log("");
+    console.log("Heswe AI dev stack");
+    console.log(`  API:       ${apiUrl}`);
+    if (dashboardEnabled) {
+      console.log(`  ${desktopEnabled ? "Desktop" : "Dashboard"}: ${dashboardUrl}`);
+    }
+    if (apiPort !== DEFAULT_API_PORT) {
+      console.log(`  Ports ${DEFAULT_API_PORT}/${DEFAULT_API_PORT + 1} were unavailable.`);
+    }
+    console.log("");
 
-  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  const child = spawn(
-    npmCommand,
-    ["run", desktopEnabled
-      ? "dev:desktop:services"
-      : dashboardEnabled ? "dev:services" : "dev:api"],
-    {
-      env: {
-        ...createDevEnvironment(reservation),
-        ...(desktopBuilt ? { HESWE_DESKTOP_BUILT: "1" } : {}),
+    const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+    const child = spawn(
+      npmCommand,
+      ["run", desktopEnabled
+        ? "dev:desktop:services"
+        : dashboardEnabled ? "dev:services" : "dev:api"],
+      {
+        env: {
+          ...createDevEnvironment(reservation),
+          ...(desktopBuilt ? { HESWE_DESKTOP_BUILT: "1" } : {}),
+        },
+        stdio: "inherit",
       },
-      stdio: "inherit",
-    },
-  );
+    );
+    await waitForDevServices(child);
+  } finally {
+    reservation.release();
+  }
+}
 
+async function waitForDevServices(child) {
   let stopping = false;
   const stopChild = (signal) => {
     if (stopping) {
@@ -289,27 +297,23 @@ export async function runDev({
     child.kill(signal);
   };
 
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.once(signal, () => stopChild(signal));
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  for (const signal of signals) {
+    process.once(signal, stopChild);
   }
 
   try {
-    const result = await new Promise((resolveExit) => {
-      child.once("error", (error) => resolveExit({ error }));
-      child.once("exit", (code, signal) => resolveExit({ code, signal }));
-    });
-
-    if (result.error) {
-      throw result.error;
-    }
-    if (typeof result.code === "number") {
-      process.exitCode = result.code;
-    } else if (!stopping && result.signal) {
-      console.error(`Dev services stopped by ${result.signal}.`);
+    const [code, signal] = await once(child, "exit");
+    if (typeof code === "number") {
+      process.exitCode = code;
+    } else if (!stopping && signal) {
+      console.error(`Dev services stopped by ${signal}.`);
       process.exitCode = 1;
     }
   } finally {
-    reservation.release();
+    for (const signal of signals) {
+      process.off(signal, stopChild);
+    }
   }
 }
 

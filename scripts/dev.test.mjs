@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   createDevEnvironment,
   listRunningDevStacks,
@@ -172,3 +174,19 @@ for (const blockedService of ["API", "dashboard"]) {
     assert.equal(next.dashboardPort, next.apiPort + 1);
   });
 }
+
+test("failed environment setup releases the launcher port reservation", (context) => {
+  const worktree = createLockRoot();
+  context.after(() => rmSync(worktree, { recursive: true, force: true }));
+  writeFileSync(join(worktree, ".data"), "not a directory");
+
+  const launcher = fileURLToPath(new URL("./dev.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [launcher, "--api-only"], {
+    cwd: worktree,
+    env: { ...process.env, BETTER_AUTH_SECRET: "", TMPDIR: worktree, TEMP: worktree, TMP: worktree },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unable to start Heswe AI/);
+  assert.deepEqual(readdirSync(join(worktree, "heswe-dev-port-pairs")), []);
+});
