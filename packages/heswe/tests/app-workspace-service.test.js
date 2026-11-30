@@ -451,6 +451,30 @@ test("upload open failure preserves an existing destination file", async (t) => 
   assert.equal(await fs.readFile(path.join(workspacePath, "assets", "notes.txt"), "utf8"), "original");
 });
 
+for (const operation of ["browseWorkspaceFiles", "listFiles"]) {
+  test(`${operation} skips files removed while listing a directory`, async (t) => {
+    const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-directory-list-"));
+    t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+    const service = new AppWorkspaceService({ workspacePath });
+    const thread = await service.createThread("user-a");
+    await service.uploadWorkspaceFiles("user-a", "", [
+      { name: "kept.txt", data: Buffer.from("hello") },
+      { name: "removed.txt", data: Buffer.from("bye") },
+    ]);
+    const readdir = fs.readdir;
+    t.mock.method(fs, "readdir", async (directory, options) => {
+      const entries = await readdir(directory, options);
+      if (path.basename(directory) === "assets") await fs.unlink(path.join(directory, "removed.txt"));
+      return entries;
+    });
+
+    const files = operation === "listFiles"
+      ? await service.listFiles("user-a", thread.id)
+      : await service.browseWorkspaceFiles("user-a", "");
+    assert.deepEqual(files.map((file) => [file.name, file.size]), [["kept.txt", 5]]);
+  });
+}
+
 test("workspace file browser manages the real assets filesystem safely", async () => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-browser-"));
   await fs.mkdir(path.join(workspacePath, "assets"), { recursive: true });

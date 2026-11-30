@@ -131,7 +131,8 @@ export class AppFileStore {
           size: 0,
         });
       } else if (entry.isFile()) {
-        const stats = await fs.stat(absolutePath);
+        const stats = await statListedFile(absolutePath);
+        if (!stats) continue;
         visibleEntries.push({
           ...toPublicFile({
             scope: "workspace",
@@ -556,6 +557,16 @@ function normalizeEntryName(value) {
   return name;
 }
 
+async function statListedFile(filePath) {
+  try {
+    const stats = await fs.lstat(filePath);
+    return stats.isFile() ? stats : null;
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
 async function walkFiles(root, options, relativeDir = "", depth = 0, output = []) {
   if (depth > options.maxDepth || output.length >= options.maxFiles) {
     return output;
@@ -573,7 +584,7 @@ async function walkFiles(root, options, relativeDir = "", depth = 0, output = []
   try {
     entries = await fs.readdir(path.join(root, relativeDir), { withFileTypes: true });
   } catch (error) {
-    if (error?.code === "ENOENT") return output;
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return output;
     throw error;
   }
 
@@ -586,7 +597,8 @@ async function walkFiles(root, options, relativeDir = "", depth = 0, output = []
       await walkFiles(root, options, entryRelativePath, depth + 1, output);
     } else if (entry.isFile()) {
       const absolutePath = path.join(root, entryRelativePath);
-      const stats = await fs.stat(absolutePath);
+      const stats = await statListedFile(absolutePath);
+      if (!stats) continue;
       output.push({ path: absolutePath, name: entry.name, size: stats.size });
     }
   }
