@@ -42,21 +42,26 @@
 	let host: HTMLDivElement | null = $state(null);
 	let view: EditorView | null = null;
 	let plugins: Plugin[] = [];
-	let mentionOpen = $state(false);
+	type MentionSearch =
+		| { status: 'closed' }
+		| { status: 'loading' }
+		| { status: 'ready'; files: FileMention[] };
+	let mentionSearch = $state.raw<MentionSearch>({ status: 'closed' });
 	let mentionCoords = $state({ x: 0, y: 0 });
 	let mentionInsert: ((file: FileMention) => void) | null = null;
-	let mentionFiles = $state<FileMention[]>([]);
+	let mentionFiles = $derived(mentionSearch.status === 'ready' ? mentionSearch.files : []);
 	let selectedIndex = $state(0);
-	let queryToken = 0;
 
 	async function loadMentionFiles(query: string) {
-		const token = ++queryToken;
+		const loading = { status: 'loading' } as const;
+		mentionSearch = loading;
+		let files: FileMention[];
 		try {
-			const result = await getFileMentions?.(query);
-			if (token === queryToken) mentionFiles = result ?? [];
+			files = await getFileMentions?.(query) ?? [];
 		} catch {
-			if (token === queryToken) mentionFiles = [];
+			files = [];
 		}
+		if (mentionSearch === loading) mentionSearch = { status: 'ready', files };
 	}
 
 	function openMention(payload: {
@@ -72,11 +77,10 @@
 		};
 		selectedIndex = 0;
 		void loadMentionFiles(payload.query);
-		mentionOpen = true;
 	}
 
 	function closeMention() {
-		mentionOpen = false;
+		mentionSearch = { status: 'closed' };
 		mentionInsert = null;
 	}
 
@@ -115,7 +119,7 @@
 		const mentionPlugin = createFileMentionPlugin({
 			open: openMention,
 			close: closeMention,
-			isOpen: () => mentionOpen
+			isOpen: () => mentionSearch.status !== 'closed'
 		});
 		const pastePlugin = new Plugin({
 			props: {
@@ -158,7 +162,11 @@
 		const submitPlugin = new Plugin({
 			props: {
 				handleKeyDown(editorView, event) {
-					if (mentionOpen && mentionFiles.length > 0) {
+					if (mentionSearch.status === 'loading' && event.key === 'Enter' && !event.shiftKey) {
+						event.preventDefault();
+						return true;
+					}
+					if (mentionFiles.length > 0) {
 						if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 							event.preventDefault();
 							const offset = event.key === 'ArrowDown' ? 1 : -1;
@@ -249,9 +257,10 @@
 		</div>
 	{/if}
 	<div class="chat-editor-host min-h-[48px] px-2 py-2" bind:this={host}></div>
-	{#if mentionOpen}
+	{#if mentionSearch.status !== 'closed'}
 		<FileMentionMenu
 			files={mentionFiles}
+			loading={mentionSearch.status === 'loading'}
 			{selectedIndex}
 			coords={mentionCoords}
 			onFilePick={pickMention}

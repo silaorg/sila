@@ -56,11 +56,6 @@ function getMentionContext(state: EditorState): MentionContext | null {
 	return { head, triggerPos, query };
 }
 
-function schedule(callback: () => void) {
-	if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback);
-	else setTimeout(callback, 0);
-}
-
 export function createFileMentionPlugin(handlers: MentionHandlers) {
 	let lastContextKey: string | null = null;
 
@@ -83,24 +78,18 @@ export function createFileMentionPlugin(handlers: MentionHandlers) {
 		lastContextKey = key;
 	}
 
-	const deferSync = (view: EditorView) => schedule(() => sync(view));
 	return new Plugin({
 		props: {
-			handleTextInput(view) {
-				deferSync(view);
-				return false;
-			},
-			handleKeyDown(view, event) {
+			handleKeyDown(_view, event) {
 				if (event.key === 'Escape' && handlers.isOpen()) {
 					handlers.close();
 					lastContextKey = null;
 					return true;
 				}
-				deferSync(view);
 				return false;
 			},
 			handleClick(view) {
-				deferSync(view);
+				sync(view);
 				return false;
 			}
 		},
@@ -110,7 +99,7 @@ export function createFileMentionPlugin(handlers: MentionHandlers) {
 					if (
 						!previousState.doc.eq(view.state.doc)
 						|| !previousState.selection.eq(view.state.selection)
-					) deferSync(view);
+					) sync(view);
 				},
 				destroy() {
 					lastContextKey = null;

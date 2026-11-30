@@ -5,12 +5,14 @@
 
 	let {
 		files,
+		loading,
 		selectedIndex,
 		coords,
 		onFilePick,
 		onClose
 	}: {
 		files: FileMention[];
+		loading: boolean;
 		selectedIndex: number;
 		coords: { x: number; y: number };
 		onFilePick: (file: FileMention, event?: MouseEvent) => void;
@@ -82,7 +84,7 @@
 				</button>
 			{/each}
 			{#if files.length === 0}
-				<div class="px-2 py-2 text-xs opacity-60">No files found</div>
+				<div class="px-2 py-2 text-xs opacity-60">{loading ? 'Searching…' : 'No files found'}</div>
 			{/if}
 		</div>
 	</div>
