@@ -6,25 +6,26 @@
 	let name = $state('');
 	let email = $state('');
 	let password = $state('');
-	let pending = $state(false);
-	let message = $state('');
+	type Submission = { status: 'idle' } | { status: 'pending' } | { status: 'failed'; message: string };
+	let submission = $state<Submission>({ status: 'idle' });
+	let pending = $derived(submission.status === 'pending');
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		pending = true;
-		message = '';
+		if (pending) return;
+		submission = { status: 'pending' };
 		try {
 			const result =
 				mode === 'sign-up'
 					? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
 					: await authClient.signIn.email({ email: email.trim(), password });
-			if (result.error) {
-				message = result.error.message ?? 'Authentication failed.';
-			}
+			submission = result.error
+				? { status: 'failed', message: result.error.message ?? 'Authentication failed.' }
+				: { status: 'idle' };
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Authentication failed.';
-		} finally {
-			pending = false;
+			submission = {
+				status: 'failed', message: error instanceof Error ? error.message : 'Authentication failed.'
+			};
 		}
 	}
 </script>
@@ -105,9 +106,9 @@
 					/>
 				</label>
 
-				{#if message}
+				{#if submission.status === 'failed'}
 					<p class="rounded-lg bg-error-50-950 p-3 text-sm text-error-700-300" role="alert">
-						{message}
+						{submission.message}
 					</p>
 				{/if}
 
@@ -119,9 +120,10 @@
 			<button
 				class="mt-6 w-full text-center text-sm text-surface-600-400 hover:text-surface-950-50"
 				type="button"
+				disabled={pending}
 				onclick={() => {
 					mode = mode === 'sign-in' ? 'sign-up' : 'sign-in';
-					message = '';
+					submission = { status: 'idle' };
 				}}
 			>
 				{mode === 'sign-in'
