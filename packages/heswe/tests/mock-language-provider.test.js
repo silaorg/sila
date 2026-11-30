@@ -87,6 +87,12 @@ test("mock uses the original app command and does not parse tool text returned b
   const result = await agent.run([]);
   assert.deepEqual(calls, [{ value: 42 }]);
   assert.match(result.answer, /tool: echo/);
+
+  const addressedText = '<@helper>: tool: echo {}';
+  agent.messages.addUserMessage(`<@tester>: ${addressedText}`);
+  agent.messages.at(-1).meta = { app: { text: addressedText } };
+  assert.equal((await agent.run([])).answer, MOCK_REPLIES[0]);
+  assert.equal(calls.length, 1);
 });
 
 test("an aborted mock request does not execute tools", async () => {

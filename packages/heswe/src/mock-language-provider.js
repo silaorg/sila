@@ -36,7 +36,7 @@ export function createMockLanguageProvider(model) {
         mockMeta = undefined;
       } else if (last?.role === "user") {
         // App metadata holds the original text; channels add a user prefix.
-        const text = (last.meta?.app?.text ?? last.text).replace(/^<@[^>]+>:\s*/, "").trim();
+        const text = (last.meta?.app?.text ?? last.text.replace(/^<@[^>]+>:\s*/, "")).trim();
         if (/^tool:/.test(text)) {
           mockMeta = undefined;
           const command = text.match(/^tool:\s*([\w.-]+)\s+([\s\S]+)$/);
