@@ -77,7 +77,7 @@ export class AppEventBroker {
 		return new Response(stream, {
 			headers: {
 				'content-type': 'text/event-stream',
-				'cache-control': 'no-cache, no-transform',
+				'cache-control': 'private, no-store, no-transform',
 				connection: 'keep-alive',
 				'x-accel-buffering': 'no'
 			}

@@ -15,3 +15,11 @@ test("aborting an active event request finishes a pending read", async () => {
   request.abort();
   assert.equal((await waiting).done, true);
 });
+
+test("user event streams forbid storage and transformation by caches", async () => {
+  const broker = new AppEventBroker();
+  const response = broker.createResponse("user", new AbortController().signal);
+  assert.ok(response.body);
+  await response.body.cancel();
+  assert.equal(response.headers.get("cache-control"), "private, no-store, no-transform");
+});
