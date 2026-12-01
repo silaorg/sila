@@ -17,25 +17,9 @@ const DEFAULT_AGENT_CONFIG_RELATIVE_PATH = path.join("agents", "default", "confi
 const PROVIDER_CONFIG_FILE_NAME = "config.json";
 const DEFAULT_PROVIDER_ID = "mock";
 export const PROVIDER_CONFIG_ERROR_CODE = "provider_config";
-const PROVIDER_LABELS = Object.freeze({
-  mock: "Mock",
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  google: "Google Gemini",
-  kimi: "Kimi",
-  xai: "xAI",
-  openrouter: "OpenRouter",
-  deepseek: "DeepSeek",
-  groq: "Groq",
-  cohere: "Cohere",
-  mistral: "Mistral",
-  ollama: "Ollama",
-  falai: "Fal.ai",
-  exa: "Exa",
-});
-
 const PROVIDER_SPECS = Object.freeze({
   mock: Object.freeze({
+    name: "Mock",
     envVarName: null,
     defaultModel: "mock-cycle",
     priority: 100,
@@ -43,24 +27,28 @@ const PROVIDER_SPECS = Object.freeze({
     local: true,
   }),
   openai: Object.freeze({
+    name: "OpenAI",
     envVarName: "OPENAI_API_KEY",
     defaultModel: "gpt-5.4",
     priority: 0,
     kind: "language",
   }),
   anthropic: Object.freeze({
+    name: "Anthropic",
     envVarName: "ANTHROPIC_API_KEY",
     defaultModel: "claude-sonnet-4-6",
     priority: 1,
     kind: "language",
   }),
   google: Object.freeze({
+    name: "Google Gemini",
     envVarName: "GOOGLE_API_KEY",
     defaultModel: "gemini-2.5-pro",
     priority: 2,
     kind: "language",
   }),
   kimi: Object.freeze({
+    name: "Kimi",
     envVarName: "KIMI_API_KEY",
     defaultModel: "kimi-k2.5",
     priority: 3,
@@ -68,42 +56,49 @@ const PROVIDER_SPECS = Object.freeze({
     baseURL: "https://api.moonshot.cn/v1",
   }),
   xai: Object.freeze({
+    name: "xAI",
     envVarName: "XAI_API_KEY",
     defaultModel: "grok-4-1-fast",
     priority: 4,
     kind: "language",
   }),
   openrouter: Object.freeze({
+    name: "OpenRouter",
     envVarName: "OPENROUTER_API_KEY",
     defaultModel: "openai/gpt-5.4",
     priority: 5,
     kind: "language",
   }),
   deepseek: Object.freeze({
+    name: "DeepSeek",
     envVarName: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-chat",
     priority: 6,
     kind: "language",
   }),
   groq: Object.freeze({
+    name: "Groq",
     envVarName: "GROQ_API_KEY",
     defaultModel: "llama-3.3-70b-versatile",
     priority: 7,
     kind: "language",
   }),
   cohere: Object.freeze({
+    name: "Cohere",
     envVarName: "COHERE_API_KEY",
     defaultModel: "command-r-plus",
     priority: 8,
     kind: "language",
   }),
   mistral: Object.freeze({
+    name: "Mistral",
     envVarName: "MISTRAL_API_KEY",
     defaultModel: "mistral-large-latest",
     priority: 9,
     kind: "language",
   }),
   ollama: Object.freeze({
+    name: "Ollama",
     envVarName: null,
     defaultModel: "llama2:latest",
     priority: 10,
@@ -111,12 +106,14 @@ const PROVIDER_SPECS = Object.freeze({
     local: true,
   }),
   falai: Object.freeze({
+    name: "Fal.ai",
     envVarName: "FAL_KEY",
     defaultModel: null,
     priority: 999,
     kind: "viz",
   }),
   exa: Object.freeze({
+    name: "Exa",
     envVarName: "EXA_API_KEY",
     defaultModel: null,
     priority: 999,
@@ -263,7 +260,7 @@ export async function readWorkspaceModelSettings(workspacePath) {
       const config = configsById.get(id);
       return {
         id,
-        name: PROVIDER_LABELS[id] ?? id,
+        name: spec.name,
         kind: spec.kind,
         local: Boolean(spec.local),
         defaultModel: spec.defaultModel,
@@ -322,10 +319,10 @@ export async function resolveWorkspaceLanguageSelection(workspacePath) {
   ]);
   const requestedProviderId = normalizeProviderId(agentConfig.provider) ?? "auto";
 
-  let selectedProviderId = requestedProviderId;
-  if (requestedProviderId === "auto") {
-    selectedProviderId = resolveAutoProviderId(providerConfigs, workspaceEnvironment);
-  }
+  const configsById = new Map(providerConfigs.map((config) => [config.id, config]));
+  const selectedProviderId = requestedProviderId === "auto"
+    ? resolveAutoProviderId(configsById, workspaceEnvironment)
+    : requestedProviderId;
 
   const providerSpec = getProviderSpec(selectedProviderId);
   if (!providerSpec) {
@@ -335,16 +332,12 @@ export async function resolveWorkspaceLanguageSelection(workspacePath) {
     throw new ProviderConfigError(`Provider "${selectedProviderId}" is not a language provider.`);
   }
 
-  const configuredProvider = providerConfigs.find((config) => config.id === selectedProviderId) ?? null;
+  const configuredProvider = configsById.get(selectedProviderId);
   if (configuredProvider && configuredProvider.enabled === false) {
     throw new ProviderConfigError(`Provider "${selectedProviderId}" is disabled.`);
   }
-  const implicitlyEnabled = isProviderImplicitlyEnabled(
-    selectedProviderId,
-    providerConfigs,
-    workspaceEnvironment,
-  );
-  if (!configuredProvider && !implicitlyEnabled && providerConfigs.length > 0 && requestedProviderId !== "auto") {
+  if (!configuredProvider && configsById.size && requestedProviderId !== "auto"
+    && !isImplicitlyEnabled(selectedProviderId, providerSpec, workspaceEnvironment)) {
     throw new ProviderConfigError(
       `Provider "${selectedProviderId}" is not configured in ${getProvidersPath(workspacePath)}.`,
     );
@@ -381,38 +374,18 @@ export async function loadWorkspaceLanguageProvider(workspacePath) {
   };
 }
 
-function resolveAutoProviderId(providerConfigs, workspaceEnvironment) {
-  const providerIds = new Set();
-
-  for (const config of providerConfigs) {
-    const spec = getProviderSpec(config.id);
-    const available = spec?.local
-      || isProviderImplicitlyEnabled(config.id, providerConfigs, workspaceEnvironment);
-    if (config.enabled !== false && available) {
-      providerIds.add(config.id);
+function resolveAutoProviderId(configsById, workspaceEnvironment) {
+  let selectedId = DEFAULT_PROVIDER_ID;
+  let priority = Infinity;
+  for (const [id, spec] of Object.entries(PROVIDER_SPECS)) {
+    const config = configsById.get(id);
+    if (spec.kind !== "language" || config?.enabled === false || spec.priority >= priority) continue;
+    if ((config && spec.local) || isImplicitlyEnabled(id, spec, workspaceEnvironment)) {
+      selectedId = id;
+      priority = spec.priority;
     }
   }
-
-  for (const providerId of Object.keys(PROVIDER_SPECS)) {
-    if (isProviderImplicitlyEnabled(providerId, providerConfigs, workspaceEnvironment)) {
-      providerIds.add(providerId);
-    }
-  }
-
-  const supportedConfiguredProviders = Array.from(providerIds).filter((providerId) => {
-    const providerSpec = getProviderSpec(providerId);
-    return providerSpec && providerSpec.kind === "language";
-  });
-
-  if (!supportedConfiguredProviders.length) {
-    return DEFAULT_PROVIDER_ID;
-  }
-
-  supportedConfiguredProviders.sort((a, b) => {
-    return getProviderSpec(a).priority - getProviderSpec(b).priority;
-  });
-
-  return supportedConfiguredProviders[0];
+  return selectedId;
 }
 
 function getProviderSpec(providerId) {
@@ -450,17 +423,7 @@ function createLanguageProvider(providerId, model, apiKey, providerSpec) {
   });
 }
 
-function isProviderImplicitlyEnabled(providerId, providerConfigs, workspaceEnvironment) {
-  const providerSpec = getProviderSpec(providerId);
-  if (!providerSpec) {
-    return false;
-  }
-
-  const configuredProvider = providerConfigs.find((config) => config.id === providerId) ?? null;
-  if (configuredProvider && configuredProvider.enabled === false) {
-    return false;
-  }
-
+function isImplicitlyEnabled(providerId, providerSpec, workspaceEnvironment) {
   if (providerId === "mock") return true;
   if (!providerSpec.envVarName) return false;
 
