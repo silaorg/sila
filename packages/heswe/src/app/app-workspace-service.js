@@ -26,6 +26,7 @@ export class AppWorkspaceService {
   #files;
   #createAgentRuntime;
   #agentRuntimePromise = null;
+  #runtimeChange = Promise.resolve();
   #onChange;
   #queues = new Map();
   #progressByThread = new Map();
@@ -57,7 +58,11 @@ export class AppWorkspaceService {
     return readWorkspaceModelSettings(this.#workspacePath);
   }
 
-  async updateModelSettings(input) {
+  updateModelSettings(input) {
+    return this.#afterCurrentTurns(() => this.#updateModelSettings(input));
+  }
+
+  async #updateModelSettings(input) {
     let settings;
     try {
       settings = await updateWorkspaceModelSettings(this.#workspacePath, input);
@@ -67,7 +72,7 @@ export class AppWorkspaceService {
       }
       throw error;
     }
-    await this.#resetAgentRuntime();
+    await this.#stopAgentRuntime();
     return settings;
   }
 
@@ -148,11 +153,11 @@ export class AppWorkspaceService {
   }
 
   async removeUploadedFile(userId, threadId, reference) {
-    const threadDir = await this.#threads.require(userId, threadId);
     return enqueueSerialTask(
       this.#queues,
       threadQueueKey(userId, threadId),
       async () => {
+        const threadDir = await this.#threads.require(userId, threadId);
         const { events } = await this.#threads.get(userId, threadId);
         const isAttached = events.some((event) =>
           event.type === "message"
@@ -174,11 +179,13 @@ export class AppWorkspaceService {
 
   async sendMessage(userId, threadId, input) {
     const message = normalizeMessageInput(input);
-    const threadDir = await this.#threads.require(userId, threadId);
+    const runtimeReady = this.#runtimeChange;
     return enqueueSerialTask(
       this.#queues,
       threadQueueKey(userId, threadId),
       async () => {
+        await runtimeReady;
+        const threadDir = await this.#threads.require(userId, threadId);
         const referencedFiles = await resolveMessageFiles(
           this.#files,
           threadDir,
@@ -247,19 +254,21 @@ export class AppWorkspaceService {
     );
   }
 
-  async stop() {
-    await Promise.allSettled(this.#queues.values());
-    this.#progressByThread.clear();
-    if (!this.#agentRuntimePromise) {
-      return;
-    }
-    const runtime = await this.#agentRuntimePromise;
-    this.#agentRuntimePromise = null;
-    await runtime?.stop?.();
+  stop() {
+    return this.#afterCurrentTurns(async () => {
+      this.#progressByThread.clear();
+      await this.#stopAgentRuntime();
+    });
   }
 
-  async #resetAgentRuntime() {
-    await Promise.allSettled(this.#queues.values());
+  #afterCurrentTurns(task) {
+    // Later turns capture this change while already-admitted turns finish on their worker.
+    const change = Promise.allSettled([this.#runtimeChange, ...this.#queues.values()]).then(task);
+    this.#runtimeChange = change.then(() => {}, () => {});
+    return change;
+  }
+
+  async #stopAgentRuntime() {
     const runtimePromise = this.#agentRuntimePromise;
     this.#agentRuntimePromise = null;
     if (!runtimePromise) return;

@@ -347,6 +347,71 @@ test("updating model settings restarts the cached agent runtime", async () => {
   assert.equal(runtimeStops, 1);
 });
 
+test("turns submitted during a model change use the new worker after earlier turns finish", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-model-change-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const order = [];
+  let generation = 0;
+  const service = new AppWorkspaceService({
+    workspacePath,
+    createAgentRuntime() {
+      const id = ++generation;
+      return {
+        async handleThreadMessage(input) {
+          order.push(`${id}: ${input.text}`);
+          if (input.text === "before") {
+            entered.resolve();
+            await release.promise;
+          }
+          return { responded: true, answer: input.text };
+        },
+        async stop() { order.push(`${id}: stopped`); },
+      };
+    },
+  });
+  t.after(() => service.stop());
+  const first = await service.createThread("user");
+  const second = await service.createThread("user");
+  const before = service.sendMessage("user", first.id, "before");
+  await entered.promise;
+  const change = service.updateModelSettings({ provider: "mock", model: "auto" });
+  const after = service.sendMessage("user", second.id, "after");
+  release.resolve();
+  await Promise.all([before, change, after]);
+  assert.deepEqual(order, ["1: before", "1: stopped", "2: after"]);
+});
+
+test("failed settings changes release waiting turns and concurrent saves preserve both keys", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-model-saves-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const service = new AppWorkspaceService({
+    workspacePath,
+    createAgentRuntime: () => ({
+      handleThreadMessage: async () => ({ responded: true, answer: "ready" }),
+    }),
+  });
+  t.after(() => service.stop());
+  const thread = await service.createThread("user");
+  const invalid = assert.rejects(service.updateModelSettings({ provider: "missing" }), { code: "invalid_input" });
+  const reply = service.sendMessage("user", thread.id, "hello");
+  await invalid;
+  assert.equal((await reply).answer, "ready");
+
+  const [first, second] = await Promise.all([
+    service.updateModelSettings({ provider: "openai", model: "one", apiKeys: { openai: "key-one" } }),
+    service.updateModelSettings({ provider: "anthropic", model: "two", apiKeys: { anthropic: "key-two" } }),
+  ]);
+  assert.equal(first.provider, "openai");
+  assert.equal(second.provider, "anthropic");
+  const final = await service.getModelSettings();
+  assert.equal(final.model, "two");
+  for (const id of ["openai", "anthropic"]) {
+    assert.equal(final.providers.find((provider) => provider.id === id).apiKeySource, "workspace");
+  }
+});
+
 test("app files use scoped references for uploads, shared assets, and agent context", async () => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-files-"));
   await fs.mkdir(path.join(workspacePath, "assets"), { recursive: true });
