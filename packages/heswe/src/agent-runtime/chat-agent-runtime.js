@@ -1,7 +1,9 @@
+import path from "node:path";
 import { z as aiZ } from "aiwrapper";
 import { PTYShellSessionManager } from "./pty-shell-session-manager.js";
 import { createChatAgent } from "./chat-agent.js";
 import { createCompressedLanguageProvider } from "./context-compression.js";
+import { enqueueSerialTask } from "../serial-task-queue.js";
 import { ThreadStore } from "../thread-store.js";
 
 /**
@@ -134,8 +136,6 @@ export class InProcessChatAgentRuntime {
   #loadTools = null;
   /** @type {null | ((input: { threadId: string; threadDir: string }) => Promise<Record<string, string>>)} */
   #loadEnvironment = null;
-  /** @type {string} */
-  #defaultCwd;
   /** @type {ThreadStore} */
   #threadStore;
   /** @type {boolean} */
@@ -144,6 +144,8 @@ export class InProcessChatAgentRuntime {
   #compressionWindowTokens;
   /** @type {Map<string, PTYShellSessionManager>} */
   #ptyManagersByThread = new Map();
+  #turns = new Map();
+  #stopPromise = null;
 
   /**
    * @param {{
@@ -162,7 +164,6 @@ export class InProcessChatAgentRuntime {
   constructor(options) {
     this.#lang = options.lang;
     this.#providerId = options.providerId;
-    this.#defaultCwd = options.defaultCwd ?? process.cwd();
     this.#threadStore = options.threadStore instanceof ThreadStore ? options.threadStore : new ThreadStore();
     this.#alwaysRespond = options.alwaysRespond === true;
     this.#compressionWindowTokens = options.compressionWindowTokens;
@@ -195,7 +196,12 @@ export class InProcessChatAgentRuntime {
    * @returns {Promise<{ responded: boolean; answer: string }>}
    */
   async handleThreadMessage(input) {
-    this.#pruneInactivePtyManagers();
+    if (this.#stopPromise) throw new Error("Agent runtime is stopping.");
+    const threadDir = path.resolve(input.threadDir);
+    return enqueueSerialTask(this.#turns, threadDir, () => this.#processTurn(input, threadDir));
+  }
+
+  async #processTurn(input, threadDir) {
     const runtimeInput = {
       threadId: input.threadId,
       threadDir: input.threadDir,
@@ -205,11 +211,10 @@ export class InProcessChatAgentRuntime {
       this.#resolveTools(runtimeInput),
       this.#resolveEnvironment(runtimeInput),
     ]);
-    const ptyManager = this.#getOrCreatePtyManager(
-      input.threadId,
-      input.threadDir,
-      environment,
-    );
+    this.#pruneInactivePtyManagers();
+    const ptyManager = this.#ptyManagersByThread.get(threadDir)
+      ?? new PTYShellSessionManager({ defaultCwd: threadDir, environment });
+    this.#ptyManagersByThread.set(threadDir, ptyManager);
 
     try {
       return await processThreadMessage({
@@ -234,9 +239,9 @@ export class InProcessChatAgentRuntime {
     } finally {
       if (
         !ptyManager.hasActiveSessions()
-        && this.#ptyManagersByThread.get(String(input.threadId)) === ptyManager
+        && this.#ptyManagersByThread.get(threadDir) === ptyManager
       ) {
-        this.#ptyManagersByThread.delete(String(input.threadId));
+        this.#ptyManagersByThread.delete(threadDir);
       }
     }
   }
@@ -266,32 +271,22 @@ export class InProcessChatAgentRuntime {
     return normalizeEnvironment(await this.#loadEnvironment(input));
   }
 
-  async stop() {
+  stop() {
+    this.#stopPromise ??= this.#drainAndStop().finally(() => { this.#stopPromise = null; });
+    return this.#stopPromise;
+  }
+
+  async #drainAndStop() {
+    await Promise.allSettled(this.#turns.values());
     const managers = Array.from(this.#ptyManagersByThread.values());
     this.#ptyManagersByThread.clear();
     await Promise.all(managers.map((manager) => manager.stopAll()));
   }
 
-  #getOrCreatePtyManager(
-    threadId,
-    defaultCwd = this.#defaultCwd,
-    environment = {},
-  ) {
-    const key = String(threadId);
-    const existing = this.#ptyManagersByThread.get(key);
-    if (existing) {
-      return existing;
-    }
-
-    const manager = new PTYShellSessionManager({ defaultCwd, environment });
-    this.#ptyManagersByThread.set(key, manager);
-    return manager;
-  }
-
   #pruneInactivePtyManagers() {
-    for (const [threadId, manager] of this.#ptyManagersByThread) {
-      if (!manager.hasActiveSessions()) {
-        this.#ptyManagersByThread.delete(threadId);
+    for (const [threadDir, manager] of this.#ptyManagersByThread) {
+      if (!this.#turns.has(threadDir) && !manager.hasActiveSessions()) {
+        this.#ptyManagersByThread.delete(threadDir);
       }
     }
   }
