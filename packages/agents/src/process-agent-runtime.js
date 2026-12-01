@@ -244,7 +244,7 @@ export class ProcessAgentRuntime {
     const pendingRequests = Array.from(this.#pending.values());
     this.#pending.clear();
     for (const pending of pendingRequests) {
-      pending.reject(error);
+      pending.eventQueue.then(() => pending.reject(error), pending.reject);
     }
   }
 }

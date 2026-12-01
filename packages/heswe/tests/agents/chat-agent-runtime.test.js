@@ -186,6 +186,41 @@ describe("processThreadMessage", () => {
     }
   });
 
+  it("finishes queued progress before a failed model turn releases the thread", async (t) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-failed-events-"));
+    t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const saved = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const order = [];
+    const store = new class extends ThreadStore {
+      async appendMessages(directory, messages) {
+        const events = await super.appendMessages(directory, messages);
+        if (events.some((event) => event.message.role === "tool-results")) saved.resolve();
+        return events;
+      }
+    }();
+    const lang = createLoopingLang({ streamArguments: true });
+    const chat = lang.chat;
+    lang.chat = (messages, options) => {
+      if (messages.at(-1).role === "tool-results") throw new Error("model unavailable");
+      return chat(messages, options);
+    };
+    const failure = rejects(processThreadMessage({
+      threadDir, threadId: "failed", lang, ptyManager: createPtyStub(), threadStore: store,
+      instructions: "Be helpful.", alwaysRespond: true,
+      async onAssistantProgress() {
+        await release.promise;
+        order.push("progress");
+      },
+    }, { userId: "user", text: "check" }), /model unavailable/).then(() => order.push("failed"));
+
+    await saved.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    release.resolve();
+    await failure;
+    deepEqual(order, ["progress", "progress", "failed"]);
+  });
+
   it("persists completed tool results even when compression fails", async () => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-compression-failure-"));
     const lang = createLoopingLang();

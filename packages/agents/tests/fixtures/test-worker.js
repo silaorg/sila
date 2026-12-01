@@ -59,6 +59,10 @@ lines.on("line", async (line) => {
         }],
       },
     });
+    if (request.input.text === "__exit_after_progress__") {
+      process.stdout.write("", () => process.exit(17));
+      return;
+    }
     write({
       type: "response",
       requestId: request.id,

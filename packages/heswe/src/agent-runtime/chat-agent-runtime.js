@@ -109,9 +109,12 @@ export async function processThreadMessage(options, input) {
     throw error;
   } finally {
     loopLogger.unsubscribe();
-    await persistMessages();
+    try {
+      await persistMessages();
+    } finally {
+      await loopLogger.waitForPending();
+    }
   }
-  await loopLogger.waitForPending();
   const answer = typeof result?.answer === "string" ? result.answer.trim() : "";
   console.log(
     `[thread ${threadId}] assistant response completed (${answer.length} chars)`,

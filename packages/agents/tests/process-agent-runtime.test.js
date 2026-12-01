@@ -242,6 +242,40 @@ test("ProcessAgentRuntime restarts cleanly after partial output and a worker cra
 });
 
 
+test("a crashed worker finishes queued progress before releasing its request", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "agent-crash-events-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const closed = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const order = [];
+  const runtime = new ProcessAgentRuntime({
+    workspacePath, workerPath: TEST_WORKER_PATH,
+    spawnProcess(...args) {
+      const child = spawn(...args);
+      child.once("close", closed.resolve);
+      return child;
+    },
+  });
+  t.after(() => runtime.stop());
+  const input = { threadId: "shared", threadDir: path.join(workspacePath, "shared"), userId: "tester" };
+  const failure = assert.rejects(runtime.handleThreadMessage({
+    ...input,
+    text: "__exit_after_progress__",
+    async onAssistantResponding() {
+      order.push("responding");
+      await release.promise;
+    },
+    onAssistantProgress() { order.push("progress"); },
+  }), /exited with code 17/).then(() => order.push("failed"));
+
+  await closed.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  release.resolve();
+  await failure;
+  assert.deepEqual(order, ["responding", "progress", "failed"]);
+  assert.equal((await runtime.handleThreadMessage({ ...input, text: "retry" })).answer, "retry");
+});
+
 test("ProcessAgentRuntime receives final output before the worker closes", async (t) => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "agent-process-"));
   t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
