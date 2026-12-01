@@ -30,6 +30,21 @@ test("the real worker uses mock without keys and preserves each thread's cycle a
   assert.equal(second.answer, "Hey!");
 });
 
+test("concurrent requests for one history see all previous turns in order", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "agent-turn-order-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const runtime = new ProcessAgentRuntime({ workspacePath, environment: { PATH: process.env.PATH } });
+  t.after(() => runtime.stop());
+  const threadDir = path.join(workspacePath, "shared");
+  const turns = Array.from({ length: 6 }, (_, index) => `Message ${index}`);
+  const results = await Promise.all(turns.map((text) =>
+    runtime.handleThreadMessage({ threadId: "shared", threadDir, userId: "tester", text })));
+  assert.deepEqual(results.map((result) => result.answer), MOCK_REPLIES.slice(0, turns.length));
+  const log = await fs.readFile(path.join(threadDir, "messages.jsonl"), "utf8");
+  assert.deepEqual(log.trim().split("\n").map((line) => JSON.parse(line).message.role),
+    turns.flatMap(() => ["user", "assistant"]));
+});
+
 test("mock runs real file tools once and persists requests and results across worker restarts", async (t) => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "agent-mock-tools-"));
   t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));

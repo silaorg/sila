@@ -76,6 +76,41 @@ function createLoopingLang({ text = "I will check that first.", streamArguments 
 }
 
 describe("InProcessChatAgentRuntime", () => {
+  it("keeps other histories available and drains accepted turns through a failure before stopping", async (t) => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "runtime-drain-"));
+    t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const runtime = new InProcessChatAgentRuntime({
+      lang: createLoopingLang(), instructions: "Be helpful.", alwaysRespond: true,
+    });
+    const input = { threadId: "same-id", threadDir: path.join(workspace, "one"), userId: "u", text: "hello" };
+    const first = rejects(runtime.handleThreadMessage({
+      ...input,
+      async onAssistantResponding() {
+        entered.resolve();
+        await release.promise;
+        throw new Error("turn failed");
+      },
+    }), /turn failed/);
+    await entered.promise;
+    const next = runtime.handleThreadMessage(input);
+    // Independent histories can use the same external thread id.
+    const other = await runtime.handleThreadMessage({ ...input, threadDir: path.join(workspace, "two") });
+    equal(other.answer, "final answer");
+    const stopped = runtime.stop();
+    try {
+      await rejects(runtime.handleThreadMessage(input), /stopping/);
+    } finally {
+      release.resolve();
+    }
+    await stopped;
+    await first;
+    equal((await next).answer, "final answer");
+    equal((await runtime.handleThreadMessage(input)).answer, "final answer");
+    await runtime.stop();
+  });
+
   it("requires explicit instructions", () => {
     const lang = Lang.mockOpenAI();
     throws(
