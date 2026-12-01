@@ -48,6 +48,11 @@ test("compression budget uses model limits, including routed names, with a fallb
   const total = models.id("gpt-4o").context.total;
   equal(getCompressionBudget({ name: "gpt-4o" }, 300_000).windowTokens, total);
   equal(getCompressionBudget({ name: "openai/gpt-4o" }, 300_000).windowTokens, total);
+  const routedClaude = { name: "anthropic/claude-sonnet-4.5" };
+  const claudeContext = models.id("claude-sonnet-4-5-20250929").context.total;
+  equal(getCompressionBudget(routedClaude, 300_000, "openrouter").windowTokens, claudeContext);
+  equal(getCompressionBudget(routedClaude, 300_000, "ollama").windowTokens, 300_000);
+  equal(getCompressionBudget({ name: "local/gpt-4o" }, 300_000, "ollama").windowTokens, 300_000);
   equal(getCompressionBudget({ name: "test-model" }).windowTokens, 100_000);
   equal(getCompressionBudget({ name: "gpt-4o" }, 12_000).inputTokens, 9_600);
   for (const value of [NaN, Infinity, -1, 0, 1.5, 1_023]) {

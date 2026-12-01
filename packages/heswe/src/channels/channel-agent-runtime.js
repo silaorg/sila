@@ -13,6 +13,7 @@ import {
  *  channelPath: string;
  *  channelName: string;
  *  createAgentRuntime: (options: {
+ *    providerId: string;
  *    lang: import("aiwrapper").LanguageProvider;
  *    instructions: string;
  *    loadInstructions: (input: { threadId: string; threadDir: string }) => Promise<string>;
@@ -24,11 +25,12 @@ import {
  */
 export async function createChannelAgentRuntime(input) {
   const workspacePath = path.resolve(input.channelPath, "..", "..");
-  const { lang } = await loadChannelLanguageProvider(input.channelPath);
+  const { lang, provider } = await loadChannelLanguageProvider(input.channelPath);
   const instructions = await loadChannelInstructions(workspacePath, input.channelName);
 
   return input.createAgentRuntime({
     lang,
+    providerId: provider,
     defaultCwd: workspacePath,
     instructions,
     loadInstructions: ({ threadDir }) =>

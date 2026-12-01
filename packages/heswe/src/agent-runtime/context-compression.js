@@ -10,14 +10,14 @@ Update previous context with newer information; discard superseded details.
 Images are represented by placeholders; do not invent their contents. Do not continue the task.
 Return only <summary> followed by the concise summary and a closing </summary> tag.`;
 
-export function getCompressionBudget(lang, windowTokens = DEFAULT_WINDOW_TOKENS) {
+export function getCompressionBudget(lang, windowTokens = DEFAULT_WINDOW_TOKENS, providerId = "openrouter") {
   if (!Number.isSafeInteger(windowTokens) || windowTokens < 1_024) {
     throw new Error("Compression window must be an integer of at least 1024 tokens.");
   }
   const modelId = lang.model ?? lang.name;
-  // Routed model names, for example openai/gpt-5.4, share the same catalog limits.
+  // The provider may spell the model ID differently from its canonical catalog ID.
   const model = typeof modelId === "string"
-    ? models.id(modelId) ?? models.id(modelId.slice(modelId.lastIndexOf("/") + 1))
+    ? models.fromProviderId(providerId, modelId) ?? models.id(modelId)
     : undefined;
   const context = model?.context;
   if (context?.type === "token" && Number.isFinite(context.total) && context.total > 0) {
@@ -49,10 +49,10 @@ export function estimateContextTokens(messages) {
 }
 
 /** A per-turn adapter: the agent keeps the full transcript; only model input is compressed. */
-export function createCompressedLanguageProvider({ lang, checkpoint = null, windowTokens, onCheckpoint }) {
+export function createCompressedLanguageProvider({ lang, providerId, checkpoint = null, windowTokens, onCheckpoint }) {
   // The local demo provider counts saved replies and cannot generate summaries.
   if (lang.supportsContextCompression === false) return lang;
-  const budget = getCompressionBudget(lang, windowTokens);
+  const budget = getCompressionBudget(lang, windowTokens, providerId);
 
   function project(messages, state = checkpoint) {
     const context = new LangMessages([], { tools: messages.availableTools });
