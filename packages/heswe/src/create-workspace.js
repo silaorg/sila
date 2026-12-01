@@ -2,12 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { CONFIG_FILE_NAME, createDefaultConfig } from "./config.js";
-import { getWorkspaceEnvPath } from "./env.js";
+import { ENV_VALUE_PATTERN, getWorkspaceEnvPath } from "./env.js";
 import { createDefaultAgentConfig, createProviderConfig } from "./providers.js";
 
 export const CreateWorkspaceOptionsSchema = z.object({
   path: z.string().min(1),
-  openaiApiKey: z.string().min(1).optional(),
+  openaiApiKey: z.string().trim().min(1).regex(ENV_VALUE_PATTERN, "API key contains unsupported characters.").optional(),
   secrets: z.array(z.object({ name: z.string().min(1), value: z.string() })).optional(),
   channel: z.enum(["slack", "telegram"]).default("telegram"),
 }).strict();
@@ -91,10 +91,9 @@ function buildChannelConfig(channel) {
 }
 
 function buildWorkspaceEnv(options) {
-  const openAiApiKey = options.openaiApiKey ?? "";
   return [
     "# AI provider keys for this workspace",
-    `OPENAI_API_KEY=${openAiApiKey}`,
+    `OPENAI_API_KEY=${options.openaiApiKey ? JSON.stringify(options.openaiApiKey) : ""}`,
     "ANTHROPIC_API_KEY=",
     "GOOGLE_API_KEY=",
     "KIMI_API_KEY=",

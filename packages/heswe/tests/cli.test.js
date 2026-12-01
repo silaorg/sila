@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { readWorkspaceEnvironment } from "../src/env.js";
 import { CreateWorkspaceError, createWorkspace } from "../src/create-workspace.js";
 
 const execFileAsync = promisify(execFile);
@@ -53,14 +54,14 @@ test("create then run workspace succeeds", async () => {
     "--channel",
     "slack",
     "--openai-api-key",
-    "sk-test",
+    "sk-test #example",
     "--secret",
     "EXAMPLE=test-value",
   ]);
   assert.equal(createResult.code, 0);
   assert.match(createResult.stdout, /Created workspace at:/);
   const workspaceEnv = await fs.readFile(path.join(workspaceDir, ".env"), "utf8");
-  assert.match(workspaceEnv, /OPENAI_API_KEY=sk-test/);
+  assert.equal((await readWorkspaceEnvironment(workspaceDir)).OPENAI_API_KEY, "sk-test #example");
   assert.match(workspaceEnv, /ANTHROPIC_API_KEY=/);
   assert.match(workspaceEnv, /GOOGLE_API_KEY=/);
   assert.match(workspaceEnv, /KIMI_API_KEY=/);
@@ -109,6 +110,16 @@ test("create then run workspace with default Telegram channel succeeds", async (
   assert.match(runResult.stdout, /Starting Telegram channel at:/);
   assert.match(runResult.stdout, /Telegram channel missing bot token/);
   assert.match(runResult.stdout, /Running workspace:/);
+});
+
+test("create rejects an invalid API key before creating the workspace", async (t) => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-test-"));
+  t.after(() => fs.rm(tempRoot, { recursive: true, force: true }));
+  const result = await runCli(["create", path.join(tempRoot, "workspace"), "-k", "example-key\nsecond-line"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /API key contains unsupported characters/);
+  assert.doesNotMatch(result.stderr + result.stdout, /example-key|second-line/);
+  assert.deepEqual(await fs.readdir(tempRoot), []);
 });
 
 test("create explains the secret format without echoing the supplied value", async () => {
