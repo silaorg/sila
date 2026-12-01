@@ -20,6 +20,7 @@ import { ThreadStore } from "../thread-store.js";
  *  onAssistantProgress?: (payload: { text: string; toolNames: string[]; tools: Array<{ name: string; arguments?: Record<string, unknown> }> }) => Promise<void>;
  *  onAssistantResponding?: () => Promise<void>;
  *  alwaysRespond?: boolean;
+ *  providerId?: string;
  *  compressionWindowTokens?: number;
  *  instructions: string;
  * }} options
@@ -82,6 +83,7 @@ export async function processThreadMessage(options, input) {
   }
   agent.setLanguageProvider(createCompressedLanguageProvider({
     lang,
+    providerId: options.providerId,
     checkpoint: history.checkpoint,
     windowTokens: options.compressionWindowTokens,
     async onCheckpoint(checkpoint) {
@@ -122,6 +124,8 @@ export async function processThreadMessage(options, input) {
 export class InProcessChatAgentRuntime {
   /** @type {import("aiwrapper").LanguageProvider} */
   #lang;
+  /** @type {string | undefined} */
+  #providerId;
   /** @type {string} */
   #instructions;
   /** @type {null | ((input: { threadId: string; threadDir: string }) => Promise<string>)} */
@@ -151,11 +155,13 @@ export class InProcessChatAgentRuntime {
    *  defaultCwd?: string;
    *  threadStore?: ThreadStore;
    *  alwaysRespond?: boolean;
+   *  providerId?: string;
    *  compressionWindowTokens?: number;
    * }} options
    */
   constructor(options) {
     this.#lang = options.lang;
+    this.#providerId = options.providerId;
     this.#defaultCwd = options.defaultCwd ?? process.cwd();
     this.#threadStore = options.threadStore instanceof ThreadStore ? options.threadStore : new ThreadStore();
     this.#alwaysRespond = options.alwaysRespond === true;
@@ -210,6 +216,7 @@ export class InProcessChatAgentRuntime {
         threadId: input.threadId,
         threadDir: input.threadDir,
         lang: this.#lang,
+        providerId: this.#providerId,
         ptyManager,
         defaultCwd: input.threadDir,
         customTools,

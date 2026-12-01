@@ -17,6 +17,7 @@ export async function createAppAgentRuntime(options) {
   const instructions = await loadChannelInstructions(workspacePath, "app");
   return new InProcessChatAgentRuntime({
     lang: provider.lang,
+    providerId: provider.provider,
     defaultCwd: workspacePath,
     instructions,
     threadStore: options.threadStore instanceof ThreadStore
