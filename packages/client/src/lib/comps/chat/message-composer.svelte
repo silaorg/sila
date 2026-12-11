@@ -237,7 +237,7 @@
 
 			<ChatEditor
 				value={query}
-				placeholder="Message Heswe AI…"
+				label="Message Heswe AI"
 				{disabled}
 				autofocus
 				bind:this={editor}

@@ -19,7 +19,7 @@
 
 	let {
 		value = '',
-		placeholder = '',
+		label,
 		disabled = false,
 		autofocus = false,
 		onChange,
@@ -29,7 +29,7 @@
 		onPaste
 	}: {
 		value?: string;
-		placeholder?: string;
+		label: string;
 		disabled?: boolean;
 		autofocus?: boolean;
 		onChange?: (value: string) => void;
@@ -48,6 +48,14 @@
 	let mentionFiles = $state<FileMention[]>([]);
 	let selectedIndex = $state(0);
 	let queryToken = 0;
+	const editorAttributes = $derived({
+		role: 'textbox',
+		'aria-label': label,
+		'aria-multiline': 'true',
+		'aria-readonly': String(disabled),
+		// Preserve focus when sending temporarily removes contenteditable.
+		tabindex: disabled ? '-1' : '0'
+	});
 
 	async function loadMentionFiles(query: string) {
 		const token = ++queryToken;
@@ -218,8 +226,7 @@
 				if (markdown !== value) onChange?.(markdown);
 			},
 			editable: () => !disabled,
-			// Preserve focus when sending temporarily removes contenteditable.
-			attributes: { tabindex: disabled ? '-1' : '0' },
+			attributes: editorAttributes,
 			handleDOMEvents: {
 				focus() {
 					onFocusChange?.(true);
@@ -240,8 +247,9 @@
 	$effect(() => syncExternalValue(value));
 	$effect(() => {
 		const editable = !disabled;
+		const attributes = editorAttributes;
 		if (!view) return;
-		view.setProps({ editable: () => editable, attributes: { tabindex: editable ? '0' : '-1' } });
+		view.setProps({ editable: () => editable, attributes });
 		if (!editable) closeMention();
 	});
 	onMount(initializeEditor);
@@ -250,8 +258,8 @@
 
 <div class="chat-editor-area relative">
 	{#if value.trim().length === 0}
-		<div class="pointer-events-none absolute left-2 top-2 text-sm opacity-50">
-			{placeholder}
+		<div class="pointer-events-none absolute left-2 top-2 text-sm opacity-50" aria-hidden="true">
+			{label}…
 		</div>
 	{/if}
 	<div class="chat-editor-host min-h-[48px] px-2 py-2" bind:this={host}></div>
