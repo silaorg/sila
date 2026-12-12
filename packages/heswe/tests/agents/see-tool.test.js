@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { LangMessages } from "aiwrapper";
 import { createToolSeeImage } from "../../src/agent-runtime/tools/see-tool.js";
 
@@ -55,6 +56,19 @@ describe("seeTool", () => {
     strictEqual(result.mimeType, "image/png");
     strictEqual(result.description, "A single bright pixel.");
     ok(result.uri.endsWith(`${path.sep}pixel.png`));
+  });
+
+  it("opens the same image by its file URL and literal paths", async () => {
+    const name = "café #1 100%.png";
+    const imagePath = path.join(tempDir, name);
+    const tool = createToolSeeImage({ lang: createVisionLang(), baseDir: tempDir });
+    await fs.promises.writeFile(imagePath, Buffer.from(ONE_PIXEL_PNG_BASE64, "base64"));
+
+    for (const uri of [pathToFileURL(imagePath).href, name, `file:${name}`]) {
+      const result = await tool.handler({ uri });
+      strictEqual(result.uri, imagePath);
+      strictEqual(result.mimeType, "image/png");
+    }
   });
 
   it("describes an image URL", async () => {

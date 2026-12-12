@@ -25,9 +25,8 @@ export function createToolApplyPatch(options = {}) {
         };
       }
 
-      const fullPath = normalizePath(operation.path, baseDir);
-
       try {
+        const fullPath = normalizePath(operation.path, baseDir);
         if (operation.type === "delete_file") {
           try {
             await fs.promises.unlink(fullPath);

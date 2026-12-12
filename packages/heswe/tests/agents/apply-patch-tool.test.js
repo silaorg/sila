@@ -3,6 +3,7 @@ import { ok, strictEqual } from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { createToolApplyPatch } from "../../src/agent-runtime/tools/apply-patch-tool.js";
 
 describe("applyPatchTool", () => {
@@ -45,6 +46,16 @@ describe("applyPatchTool", () => {
 
     strictEqual(result.status, "failed");
     strictEqual(await fs.promises.readFile(target, "utf8"), "Original notes");
+  });
+
+  it("reports a malformed file URL as a failed patch", async () => {
+    const tool = createToolApplyPatch({ baseDir: tempDir });
+    const result = await tool.handler({
+      operation: { type: "create_file", path: `${pathToFileURL(tempDir).href}/bad%.txt`, diff: "+Hello" },
+    });
+
+    strictEqual(result.status, "failed");
+    strictEqual(fs.existsSync(path.join(tempDir, "bad%.txt")), false);
   });
 
   it("updates an existing file using update_file operation", async () => {
