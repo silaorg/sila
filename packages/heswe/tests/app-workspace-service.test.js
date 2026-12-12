@@ -383,7 +383,7 @@ test("turns submitted during a model change use the new worker after earlier tur
   assert.deepEqual(order, ["1: before", "1: stopped", "2: after"]);
 });
 
-test("failed settings changes release waiting turns and concurrent saves preserve both keys", async (t) => {
+test("failed model changes release turns and interleaved reads see each completed save", async (t) => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-model-saves-"));
   t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
   const service = new AppWorkspaceService({
@@ -399,10 +399,14 @@ test("failed settings changes release waiting turns and concurrent saves preserv
   await invalid;
   assert.equal((await reply).answer, "ready");
 
-  const [first, second] = await Promise.all([
+  const [first, afterFirst, second, afterSecond] = await Promise.all([
     service.updateModelSettings({ provider: "openai", model: "one", apiKeys: { openai: "key-one" } }),
+    service.getModelSettings(),
     service.updateModelSettings({ provider: "anthropic", model: "two", apiKeys: { anthropic: "key-two" } }),
+    service.getModelSettings(),
   ]);
+  assert.deepEqual(afterFirst, first);
+  assert.deepEqual(afterSecond, second);
   assert.equal(first.provider, "openai");
   assert.equal(second.provider, "anthropic");
   const final = await service.getModelSettings();

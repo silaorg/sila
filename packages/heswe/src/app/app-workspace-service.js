@@ -55,7 +55,12 @@ export class AppWorkspaceService {
   }
 
   getModelSettings() {
-    return readWorkspaceModelSettings(this.#workspacePath);
+    // Read after prior saves and finish before a later save changes any of the files.
+    const settingsReady = this.#runtimeChange;
+    return enqueueSerialTask(this.#queues, "model-settings", async () => {
+      await settingsReady;
+      return readWorkspaceModelSettings(this.#workspacePath);
+    });
   }
 
   updateModelSettings(input) {
