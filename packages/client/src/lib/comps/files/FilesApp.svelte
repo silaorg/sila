@@ -20,6 +20,7 @@
 
 	const workspaceUi = useWorkspaceUi();
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let refreshButton = $state<HTMLButtonElement | null>(null);
 	let grid = $state<HTMLDivElement | null>(null);
 	let entries = $state<WorkspaceFsEntry[]>([]);
 	let currentPath = $state('');
@@ -31,6 +32,7 @@
 	let newFolderName = $state('New folder');
 	let newFolderInput = $state<HTMLInputElement | null>(null);
 	let loading = $state(true);
+	let directoryError = $state<{ path: string; message: string } | null>(null);
 	let uploading = $state(false);
 	let externalDragOver = $state(false);
 	let errorMessage = $state('');
@@ -72,6 +74,7 @@
 	async function loadDirectory(path = currentPath) {
 		const request = ++loadRequest;
 		loading = true;
+		directoryError = null;
 		errorMessage = '';
 		try {
 			const result = await workspaceUi.listWorkspaceDirectory(path);
@@ -82,7 +85,10 @@
 			renamingPath = null;
 		} catch (error) {
 			if (request === loadRequest) {
-				errorMessage = error instanceof Error ? error.message : 'Could not load files.';
+				directoryError = {
+					path,
+					message: error instanceof Error ? error.message : 'Could not load files.'
+				};
 			}
 		} finally {
 			if (request === loadRequest) loading = false;
@@ -373,6 +379,7 @@
 						type="button"
 						class="chrome-icon-button"
 						aria-label="Refresh files"
+						bind:this={refreshButton}
 						onclick={() => void loadDirectory()}
 					>
 						<RefreshCw size={16} />
@@ -384,16 +391,35 @@
 				<div class="alert preset-tonal-error mb-4">{errorMessage}</div>
 			{/if}
 
+			{#if directoryError}
+				{@const failedPath = directoryError.path}
+				<div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-error-50-950 px-3 py-2 text-sm text-error-700-300">
+					<p role="alert">{directoryError.message}</p>
+					<button
+						type="button"
+						class="btn btn-sm preset-outlined-surface-500"
+						onclick={() => {
+							refreshButton?.focus();
+							void loadDirectory(failedPath);
+						}}
+					>
+						Retry
+					</button>
+				</div>
+			{/if}
+
 			{#if loading && entries.length === 0}
 				<p class="py-8 text-sm text-surface-500">Loading files…</p>
 			{:else if entries.length === 0 && !creatingFolder}
-				<div class="files-empty">
-					<FolderOpen size={32} class="text-surface-500" />
-					<div>
-						<p class="text-sm font-medium">This folder is empty</p>
-						<p class="mt-1 text-sm text-surface-600-400">Upload files or drop them here to get started.</p>
+				{#if !directoryError}
+					<div class="files-empty">
+						<FolderOpen size={32} class="text-surface-500" />
+						<div>
+							<p class="text-sm font-medium">This folder is empty</p>
+							<p class="mt-1 text-sm text-surface-600-400">Upload files or drop them here to get started.</p>
+						</div>
 					</div>
-				</div>
+				{/if}
 			{:else}
 				<div
 					class="flex min-h-32 flex-wrap content-start gap-3 select-none focus:outline-none"
