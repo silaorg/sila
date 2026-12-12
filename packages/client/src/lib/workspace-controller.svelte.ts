@@ -39,6 +39,7 @@ export class WorkspaceController implements WorkspaceUiContext {
 	currentWorkspaceId = $state<string | null>(null);
 	workspaces = $state<WorkspaceSummary[]>([]);
 	threads = $state<ThreadSummary[]>([]);
+	threadListError = $state('');
 	loading = $state(true);
 	switchingWorkspace = $state(false);
 	filesystemVersion = $state(0);
@@ -279,6 +280,8 @@ export class WorkspaceController implements WorkspaceUiContext {
 		this.threadListRequest += 1;
 		this.threadDetailRequests.clear();
 		this.threadDetails = {};
+		this.threads = [];
+		this.threadListError = '';
 		this.layout.setWorkspace(workspaceId);
 	}
 
@@ -297,13 +300,14 @@ export class WorkspaceController implements WorkspaceUiContext {
 			) {
 				return;
 			}
+			this.threadListError = '';
 			this.setThreads(threads);
 		} catch (error) {
 			if (
 				request === this.threadListRequest &&
 				this.currentWorkspaceId === workspaceId
 			) {
-				this.setError(error);
+				this.threadListError = error instanceof Error ? error.message : 'Could not load threads.';
 			}
 		}
 	}

@@ -23,6 +23,7 @@ export type WorkspaceUiContext = {
 	readonly workspaces: WorkspaceSummary[];
 	readonly currentWorkspaceId: string | null;
 	readonly threads: ThreadSummary[];
+	readonly threadListError: string;
 	readonly loading: boolean;
 	readonly switchingWorkspace: boolean;
 	readonly filesystemVersion: number;

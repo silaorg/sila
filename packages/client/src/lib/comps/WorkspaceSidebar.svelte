@@ -78,7 +78,9 @@
 			{/each}
 		</ul>
 
-		{#if !workspaceUi.loading && workspaceUi.currentWorkspaceId && workspaceUi.threads.length === 0}
+		{#if workspaceUi.threadListError}
+			<p class="px-2 py-5 text-sm text-error-700-300" role="alert">{workspaceUi.threadListError}</p>
+		{:else if !workspaceUi.loading && workspaceUi.currentWorkspaceId && workspaceUi.threads.length === 0}
 			<p class="px-2 py-5 text-sm text-surface-500">Create a thread to get started.</p>
 		{/if}
 	</div>
