@@ -244,51 +244,24 @@ function getSenderLabel(message) {
     return "";
   }
 
-  const fromUser = formatUser(message.from);
-  if (fromUser) {
-    return fromUser;
-  }
+  // For messages sent on behalf of a chat, Telegram's "from" user can be a placeholder.
+  if (message.sender_chat) return formatChat(message.sender_chat);
+  const origin = message.origin;
+  return formatUser(message.from)
+    || formatUser(origin?.sender_user)
+    || String(origin?.sender_user_name || "").trim()
+    || formatChat(origin?.sender_chat)
+    || formatChat(origin?.chat);
+}
 
-  const senderChatTitle = String(message.sender_chat?.title || "").trim();
-  if (senderChatTitle) {
-    return senderChatTitle;
-  }
+function formatChat(chat) {
+  if (!chat) return "";
+  const title = String(chat.title || "").trim();
+  if (title) return title;
 
-  const senderChatUsername = String(message.sender_chat?.username || "").trim();
-  if (senderChatUsername) {
-    return `@${senderChatUsername}`;
-  }
-
-  const originSender = formatUser(message.origin?.sender_user);
-  if (originSender) {
-    return originSender;
-  }
-
-  const hiddenName = String(message.origin?.sender_user_name || "").trim();
-  if (hiddenName) {
-    return hiddenName;
-  }
-
-  const originSenderChatTitle = String(message.origin?.sender_chat?.title || "").trim();
-  if (originSenderChatTitle) {
-    return originSenderChatTitle;
-  }
-
-  const originSenderChatUsername = String(message.origin?.sender_chat?.username || "").trim();
-  if (originSenderChatUsername) {
-    return `@${originSenderChatUsername}`;
-  }
-
-  const originChatTitle = String(message.origin?.chat?.title || "").trim();
-  if (originChatTitle) {
-    return originChatTitle;
-  }
-
-  const originChatUsername = String(message.origin?.chat?.username || "").trim();
-  if (originChatUsername) {
-    return `@${originChatUsername}`;
-  }
-  return "";
+  const username = String(chat.username || "").trim();
+  if (username) return `@${username}`;
+  return chat.id == null ? "" : `id=${chat.id}`;
 }
 
 function formatUser(user) {

@@ -268,13 +268,28 @@ test("telegram text reply includes replied message context", async () => {
     },
     telegram: mockBot.telegram,
   });
+  await mockBot.emit("text", {
+    chat: { id: "chat-reply-1" },
+    from: { id: 78, is_bot: false },
+    message: {
+      text: "who posted this?",
+      reply_to_message: {
+        message_id: 45,
+        text: "the fix has shipped",
+        sender_chat: { id: -10012345, type: "channel", title: "Release notes" },
+        from: { id: 92, is_bot: true, username: "Channel_Bot" },
+      },
+    },
+    telegram: mockBot.telegram,
+  });
   await channel.stop();
 
-  assert.equal(runtimeCalls.length, 1);
+  assert.equal(runtimeCalls.length, 2);
   const forwarded = runtimeCalls[0];
   assert.match(forwarded.text, /\[Reply context: #44 from @alice\]/);
   assert.match(forwarded.text, /ship the fix in 10 minutes/);
   assert.match(forwarded.text, /what should we do next\?/);
+  assert.match(runtimeCalls[1].text, /\[Reply context: #45 from Release notes\]/);
 });
 
 test("telegram external reply uses quote text instead of current message text", async () => {
