@@ -18,8 +18,7 @@
 
 <a
 	href={url}
-	target="_blank"
-	rel="noreferrer"
+	download={attachment.name}
 	class="group block max-w-64 overflow-hidden rounded-lg border border-surface-300-700 bg-surface-50-950"
 >
 	{#if attachment.kind === 'image'}

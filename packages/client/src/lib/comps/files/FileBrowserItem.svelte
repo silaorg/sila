@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Ellipsis from 'lucide-svelte/icons/ellipsis';
 	import FileIcon from 'lucide-svelte/icons/file';
 	import Folder from 'lucide-svelte/icons/folder';
 	import type { WorkspaceFsEntry } from '../../api-client';
@@ -61,7 +62,7 @@
 </script>
 
 <div
-	class="flex w-32 cursor-pointer select-none flex-col items-center rounded-lg p-3 hover:bg-surface-100-900"
+	class="relative flex w-32 cursor-pointer select-none flex-col items-center rounded-lg p-3 hover:bg-surface-100-900"
 	class:bg-surface-100-900={selected}
 	class:outline={dropTarget}
 	class:outline-2={dropTarget}
@@ -85,6 +86,15 @@
 	ondblclick={onOpen}
 	oncontextmenu={onContextMenu}
 >
+	{#if !renaming}
+		<button
+			class="file-actions chrome-icon-button"
+			aria-label={`Actions for ${entry.name}`}
+			onmousedown={(event) => event.stopPropagation()}
+			ondblclick={(event) => event.stopPropagation()}
+			onclick={onContextMenu}
+		><Ellipsis size={18} /></button>
+	{/if}
 	<div class="mb-2 flex size-20 items-center justify-center overflow-hidden rounded">
 		{#if entry.type === 'directory'}
 			<Folder size={64} class="text-primary-500" />

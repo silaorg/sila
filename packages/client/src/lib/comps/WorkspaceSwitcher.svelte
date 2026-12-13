@@ -1,82 +1,58 @@
 <script lang="ts">
 	import Check from 'lucide-svelte/icons/check';
-	import ChevronsUpDown from 'lucide-svelte/icons/chevrons-up-down';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import LogOut from 'lucide-svelte/icons/log-out';
 	import Plus from 'lucide-svelte/icons/plus';
 	import { useWorkspaceUi } from '../workspace-ui-context';
 	import ContextMenu from './ui/context-menu.svelte';
 
-	const workspaceUi = useWorkspaceUi();
-	let openState = $state(false);
-	let currentWorkspace = $derived(
-		workspaceUi.workspaces.find(
-			(workspace) => workspace.id === workspaceUi.currentWorkspaceId
-		) ?? null
-	);
-
-	function chooseWorkspace(workspaceId: string) {
-		openState = false;
-		if (workspaceId !== workspaceUi.currentWorkspaceId) {
-			void workspaceUi.selectWorkspace(workspaceId);
-		}
-	}
+	const ui = useWorkspaceUi();
+	const current = $derived(ui.workspaces.find((workspace) => workspace.id === ui.currentWorkspaceId));
 </script>
 
-<ContextMenu
-	open={openState}
-	onOpenChange={(event) => (openState = event.open)}
-	placement="bottom"
-	triggerClassNames="w-full"
-	maxWidth="min(21rem, calc(100vw - 1rem))"
->
+<ContextMenu label="Switch workspace">
 	{#snippet trigger(attributes)}
 		<button
 			{...attributes}
 			type="button"
-			class="flex h-full w-full items-center gap-2 rounded px-1 py-1 text-left hover:preset-tonal disabled:opacity-50"
+			class="workspace-button"
 			aria-label="Switch workspace"
-			disabled={workspaceUi.switchingWorkspace}
+			disabled={ui.switchingWorkspace}
 		>
-			<ChevronsUpDown size={18} class="shrink-0" />
-			<span class="min-w-0 flex-1 truncate">
-				{currentWorkspace?.name ?? 'Choose a workspace'}
-			</span>
+			<strong class="truncate">{current?.name ?? 'Choose a workspace'}</strong>
+			<ChevronDown size={15} class="shrink-0" />
 		</button>
 	{/snippet}
 	{#snippet content()}
-		<div class="w-[min(20rem,calc(100vw-2rem))]">
-			<div class="flex max-h-72 flex-col gap-1 overflow-y-auto">
-				{#each workspaceUi.workspaces as workspace (workspace.id)}
+		<div class="workspace-menu">
+			<div class="workspace-list">
+				{#each ui.workspaces as workspace (workspace.id)}
 					<button
 						type="button"
-						class="btn btn-sm w-full justify-start text-left preset-ghost"
-						aria-current={workspace.id === workspaceUi.currentWorkspaceId ? 'page' : undefined}
+						role="menuitemradio"
+						aria-checked={workspace.id === ui.currentWorkspaceId}
 						aria-label={`Switch to ${workspace.name}`}
-						onclick={() => chooseWorkspace(workspace.id)}
+						onclick={() => {
+							ui.layout.overlaySidebarOpen = false;
+							void ui.selectWorkspace(workspace.id);
+						}}
 					>
-						<strong class="min-w-0 flex-1 truncate">{workspace.name}</strong>
-						{#if workspace.id === workspaceUi.currentWorkspaceId}
-							<Check size={15} class="shrink-0" />
-						{/if}
+						<span class="min-w-0 flex-1 truncate">{workspace.name}</span>
+						{#if workspace.id === current?.id}<Check size={16} />{/if}
 					</button>
 				{/each}
-				{#if workspaceUi.workspaces.length === 0}
-					<p class="px-3 py-4 text-center text-sm text-surface-500">No workspaces yet.</p>
-				{/if}
 			</div>
-
-			<div class="mt-4 border-t border-surface-200-800 pt-2">
-				<button
-					type="button"
-					class="btn btn-sm w-full justify-start preset-ghost"
-					onclick={() => {
-						openState = false;
-						workspaceUi.openCreateWorkspace();
-					}}
-				>
-					<Plus size={16} />
-					Create workspace
-				</button>
+			<button type="button" role="menuitem" onclick={ui.openCreateWorkspace}>
+				<Plus size={16} /> Create workspace
+			</button>
+			<hr />
+			<div class="account-info">
+				<strong class="block truncate">{ui.user.name}</strong>
+				<span class="block truncate">{ui.user.email}</span>
 			</div>
+			<button type="button" role="menuitem" onclick={() => void ui.signOut()}>
+				<LogOut size={16} /> Sign out
+			</button>
 		</div>
 	{/snippet}
 </ContextMenu>

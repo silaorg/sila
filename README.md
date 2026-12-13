@@ -1,7 +1,7 @@
 # Heswe AI
 
 Heswe AI runs AI agents that work with files, tools, and shell commands.
-You can use them through the web app, Slack, or Telegram.
+You can use them through the web and desktop apps, Slack, or Telegram.
 
 A workspace is a directory with conversations, files, instructions, skills,
 tools, and provider settings. You can back it up or move it together.
@@ -16,7 +16,7 @@ Website: [heswe.com](https://heswe.com)
   the current agent runtime implementation.
 - `packages/client` contains the shared Svelte UI and API client.
 - `packages/web` contains the SvelteKit server, authentication, and web routes.
-- `packages/desktop` contains the thin Electron shell for the shared client.
+- `packages/desktop` contains the Rust and Chromium Embedded Framework (CEF) host.
 - `vendor/aiwrapper` is the AI Wrapper Git submodule, linked as a local dependency.
 
 Read [how workspaces work](docs/dev/how-workspaces-work.md), [how agents work](docs/dev/how-agents-work.md), and [how the hosted app works](docs/dev/how-the-hosted-app-works.md).
@@ -48,10 +48,11 @@ filesystem permissions as the user running the server.
 
 Use `npm run dev:api-only` when the dashboard entry point is not needed.
 
-To launch the native desktop app, run `npm run dev:desktop`. It uses the same
+For desktop, install the [native build tools](packages/desktop/README.md)
+and run `npm run dev:desktop`. It uses the same
 client package and local API as the web app. Quit the desktop app to stop its
 services. To launch a built client, run `npm run build:desktop` followed by
-`npm run start:desktop`. See [desktop setup](packages/desktop/README.md).
+`npm run start:desktop`.
 
 Sign up and create a workspace. Automatic provider selection uses the built-in
 Mock provider when no real provider is configured. It cycles through ten fixed

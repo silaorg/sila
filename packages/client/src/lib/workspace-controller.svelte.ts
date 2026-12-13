@@ -236,7 +236,19 @@ export class WorkspaceController implements WorkspaceUiContext {
 	};
 
 	handleShortcut(event: KeyboardEvent) {
-		if (!(event.metaKey || event.ctrlKey)) return;
+		if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || document.querySelector('dialog[open]')) return;
+		if (event.key.toLowerCase() === 'p' && this.currentWorkspaceId) {
+			event.preventDefault();
+			this.layout.searchOpen = true;
+		}
+		if (event.key === ',' && this.currentWorkspaceId) {
+			event.preventDefault();
+			this.openSettings();
+		}
+		if (event.shiftKey && event.key.toLowerCase() === 'b') {
+			event.preventDefault();
+			this.layout.sidebar.toggle();
+		}
 		if (event.key.toLowerCase() === 't') {
 			event.preventDefault();
 			void this.createThread();

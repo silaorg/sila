@@ -1,7 +1,7 @@
-const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
+const FOCUSABLE = 'button, a[href], input, select, textarea, video[controls], audio[controls], iframe, [tabindex]';
 
 export function trapFocus(event: KeyboardEvent) {
-	if (event.defaultPrevented || event.key !== 'Tab') return;
+	if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || event.key !== 'Tab') return;
 	const dialog = event.currentTarget as HTMLElement;
 	const controls = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
 		.filter((element) => element.tabIndex >= 0

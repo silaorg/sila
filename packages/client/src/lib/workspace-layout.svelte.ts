@@ -11,7 +11,6 @@ import FileViewerApp from './comps/files/FileViewerApp.svelte';
 import FilesApp from './comps/files/FilesApp.svelte';
 import SidebarToggle from './comps/SidebarToggle.svelte';
 import WorkspaceSidebar from './comps/WorkspaceSidebar.svelte';
-import WorkspaceSettingsButton from './comps/WorkspaceSettingsButton.svelte';
 import TabBarNewThreadButton from './ttabs/TabBarNewThreadButton.svelte';
 import TabCloseButton from './ttabs/TabCloseButton.svelte';
 import { SKELETON_THEME } from './ttabs/theme';
@@ -30,6 +29,44 @@ export class WorkspaceLayout {
 	isMobile = $state(false);
 	usesSidebarOverlay = $state(false);
 	overlaySidebarOpen = $state(false);
+	searchOpen = $state(false);
+	pins = $state<string[]>([]);
+	sortByName = $state(false);
+
+	togglePin(id: string) {
+		this.pins = this.pins.includes(id) ? this.pins.filter(pin => pin !== id) : [...this.pins, id];
+		this.saveThreadPreferences();
+	}
+
+	setThreadOrder(byName: boolean) {
+		this.sortByName = byName;
+		this.saveThreadPreferences();
+	}
+
+	private saveThreadPreferences() {
+		if (!this.workspaceId) return;
+		try {
+			localStorage.setItem(`heswe:threads:${this.workspaceId}`, JSON.stringify({
+				pins: this.pins,
+				sortByName: this.sortByName
+			}));
+		} catch {
+			// Keep using the current view when browser storage is unavailable.
+		}
+	}
+
+	private restoreThreadPreferences(workspaceId: string | null) {
+		this.pins = [];
+		this.sortByName = false;
+		if (!workspaceId) return;
+		try {
+			const saved = JSON.parse(localStorage.getItem(`heswe:threads:${workspaceId}`) ?? '{}');
+			if (Array.isArray(saved.pins)) this.pins = saved.pins.filter((id: unknown) => typeof id === 'string');
+			this.sortByName = saved.sortByName === true;
+		} catch {
+			// Use the default order for missing or invalid preferences.
+		}
+	}
 
 	sidebar = $state({
 		isOpen: true,
@@ -70,7 +107,6 @@ export class WorkspaceLayout {
 		this.ttabs.registerComponent('files', FilesApp);
 		this.ttabs.registerComponent('fileViewer', FileViewerApp);
 		this.ttabs.registerComponent('sidebarToggle', SidebarToggle);
-		this.ttabs.registerComponent('sidebarSettings', WorkspaceSettingsButton);
 		this.ttabs.registerComponent('noTabsContent', DefaultWorkspacePage);
 		this.ttabs.registerComponent('tabBarNewThreadButton', TabBarNewThreadButton);
 		this.ttabs.resetToDefaultLayout();
@@ -85,6 +121,8 @@ export class WorkspaceLayout {
 		if (workspaceId === this.workspaceId) return;
 		this.saveLayout();
 		this.workspaceId = workspaceId;
+		this.searchOpen = false;
+		this.restoreThreadPreferences(workspaceId);
 		this.applyingLayout = true;
 		try {
 			const stored = workspaceId ? this.readStoredLayout(workspaceId) : null;
@@ -284,10 +322,7 @@ export class WorkspaceLayout {
 			const shouldShowToggle =
 				(this.usesSidebarOverlay || !this.sidebar.isOpen) && panel.id === topLeftPanelId;
 			const leftComponents = shouldShowToggle
-				? [
-						{ componentId: 'sidebarSettings' },
-						{ componentId: 'sidebarToggle' }
-					]
+				? [{ componentId: 'sidebarToggle' }]
 				: [];
 			if (!sameComponentIds(panel.leftComponents ?? [], leftComponents)) {
 				this.ttabs.updateTile(panel.id, { leftComponents });

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import ArrowDown from 'lucide-svelte/icons/arrow-down';
 	import FileUp from 'lucide-svelte/icons/file-up';
-	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { tick } from 'svelte';
 	import { useWorkspaceUi } from '../workspace-ui-context';
 	import ChatMessageByAssistant from './chat/chat-message-by-assistant.svelte';
@@ -15,11 +14,13 @@
 	let localError = $state('');
 	let scrollableElement: HTMLElement | null = $state(null);
 	let composer: { handleFiles: (files: FileList | File[]) => void } | null = $state(null);
-	let shouldAutoScroll = $state(true);
+	let shouldAutoScroll = true;
+	let jumping = false;
 	let showScrollDown = $state(false);
 	let isDraggingFiles = $state(false);
 	let dragDepth = 0;
 	let thread = $derived(workspaceUi.getThread(threadId));
+	const empty = $derived(!thread?.messages.length && !thread?.progress && !sending);
 	let threadSummary = $derived(
 		workspaceUi.threads.find((item) => item.id === threadId) ?? null
 	);
@@ -45,16 +46,17 @@
 		}
 	}
 
-	$effect(() => {
-		const revision = [
-			thread?.messages.length ?? 0,
-			thread?.progress?.status ?? '',
-			thread?.progress?.text ?? '',
-			sending
-		].join(':');
-		if (!revision || !shouldAutoScroll) return;
-		void tick().then(() => scrollToBottom());
-	});
+	// Keep following the newest reply when the composer, images or viewport
+	// change size. Leave the scroll position alone while reading earlier turns.
+	function followLatest(messages: HTMLElement) {
+		const observer = new ResizeObserver(() => {
+			if (shouldAutoScroll) scrollToBottom();
+			else updateScrollState();
+		});
+		observer.observe(messages);
+		if (messages.parentElement) observer.observe(messages.parentElement);
+		return { destroy: () => observer.disconnect() };
+	}
 
 	function updateScrollState() {
 		if (!scrollableElement) return;
@@ -62,15 +64,17 @@
 			scrollableElement.scrollHeight
 			- scrollableElement.scrollTop
 			- scrollableElement.clientHeight;
-		showScrollDown = distance > 40;
-		shouldAutoScroll = distance <= 0;
+		if (distance <= 2) jumping = false;
+		shouldAutoScroll = jumping || distance <= 2;
+		showScrollDown = !jumping && distance > 40;
 	}
 
 	function scrollToBottom(smooth = false) {
 		if (!scrollableElement) return;
+		jumping = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 		scrollableElement.scrollTo({
 			top: scrollableElement.scrollHeight,
-			behavior: smooth ? 'smooth' : 'instant'
+			behavior: jumping ? 'smooth' : 'instant'
 		});
 		showScrollDown = false;
 		shouldAutoScroll = true;
@@ -131,26 +135,17 @@
 		<div class="flex flex-1 items-center justify-center text-surface-500">Opening thread…</div>
 	{:else}
 		<div
-			class="min-h-0 flex-1 overflow-y-auto pt-2 selectable-text"
+			class="conversation-scroll selectable-text"
+			role="log"
+			aria-label="Messages"
+			hidden={empty}
 			bind:this={scrollableElement}
 			onscroll={updateScrollState}
+			onscrollend={() => { jumping = false; updateScrollState(); }}
+			onwheel={() => jumping = false}
+			onpointerdown={() => jumping = false}
 		>
-			<div class="mx-auto w-full max-w-4xl">
-				{#if thread.messages.length === 0}
-					<div class="flex min-h-[50vh] items-center justify-center">
-						<div class="max-w-lg px-6 text-center">
-							<div class="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary-100-900">
-								<Sparkles size={22} />
-							</div>
-							<h2 class="mt-5 text-2xl font-semibold">Start this thread</h2>
-							<p class="mt-2 text-surface-600-400">
-								Ask an agent to research, analyze, create files, or take on a task using
-								this workspace.
-							</p>
-						</div>
-					</div>
-				{/if}
-
+			<div class="conversation-messages" use:followLatest>
 				{#each thread.messages as message, index (`${message.id}-${index}`)}
 					{#if message.role === 'user'}
 						<ChatMessageByUser {message} {threadId} />
@@ -165,27 +160,26 @@
 			</div>
 		</div>
 
-		{#if showScrollDown}
-			<button
-				type="button"
-				class="btn-icon absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-surface-100-900 bg-surface-50-950 shadow"
-				aria-label="Scroll to bottom"
-				onclick={() => scrollToBottom(true)}
-			>
-				<ArrowDown size={18} />
-			</button>
-		{/if}
-
-		<div class="min-h-min bg-surface-50-950 pb-[env(safe-area-inset-bottom)]">
-			<div class="mx-auto max-w-4xl px-2 py-2">
-				<MessageComposer
-					{threadId}
-					disabled={sending}
-					bind:this={composer}
-					onSend={submitMessage}
-					onError={(message) => localError = message}
-				/>
-			</div>
+		<div class="composer-area" class:empty-thread={empty}>
+			{#if empty}
+				<h2>How can I help?</h2>
+			{:else if showScrollDown}
+				<button
+					type="button"
+					class="chrome-icon-button scroll-down"
+					aria-label="Scroll to bottom"
+					onclick={() => scrollToBottom(true)}
+				>
+					<ArrowDown size={18} />
+				</button>
+			{/if}
+			<MessageComposer
+				{threadId}
+				disabled={sending}
+				bind:this={composer}
+				onSend={submitMessage}
+				onError={(message) => localError = message}
+			/>
 		</div>
 	{/if}
 </section>

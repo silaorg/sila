@@ -1,0 +1,41 @@
+[package]
+name = "heswe-ai-desktop"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+cef = { version = "=156.7.0", default-features = false, features = ["build-util"] }
+directories = "6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSEvent"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[lib]
+name = "ai_host"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["sandbox"]
+sandbox = ["cef/sandbox"]
+
+[package.metadata.cef.bundle]
+helper_name = "ai-helper"
+
+[[bin]]
+name = "ai_host"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
+version = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies.semver]
+version = "1"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"

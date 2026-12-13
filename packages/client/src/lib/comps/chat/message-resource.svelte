@@ -14,5 +14,5 @@
 {#if token.type === 'image'}
 	<img src={url} alt={token.text} title={token.title ?? undefined} class="max-w-full" />
 {:else}
-	<a href={url} title={token.title ?? undefined}>{@render children?.()}</a>
+	<a href={url} download={url !== token.href ? true : undefined} title={token.title ?? undefined}>{@render children?.()}</a>
 {/if}

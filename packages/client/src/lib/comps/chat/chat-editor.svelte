@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { VirtualElement } from '@floating-ui/dom';
 	import { history, redo, undo } from 'prosemirror-history';
 	import { keymap } from 'prosemirror-keymap';
 	import { Fragment, Slice, type Node as PMNode } from 'prosemirror-model';
@@ -43,7 +44,7 @@
 	let view: EditorView | null = null;
 	let plugins: Plugin[] = [];
 	let mentionOpen = $state(false);
-	let mentionCoords = $state({ x: 0, y: 0 });
+	let mentionAnchor = $state.raw<VirtualElement>();
 	let mentionInsert: ((file: FileMention) => void) | null = null;
 	let mentionFiles = $state<FileMention[]>([]);
 	let selectedIndex = $state(0);
@@ -73,8 +74,13 @@
 		insertPos: number;
 		query: string;
 	}) {
-		const coords = payload.view.coordsAtPos(payload.anchorPos);
-		mentionCoords = { x: coords.left, y: coords.bottom + 4 };
+		mentionAnchor = {
+			contextElement: payload.view.dom,
+			getBoundingClientRect() {
+				const { left, top, bottom } = payload.view.coordsAtPos(payload.view.state.selection.head);
+				return new DOMRect(left, top, 0, bottom - top);
+			}
+		};
 		mentionInsert = (file) => {
 			insertFileMention(payload.view, payload.insertPos, file);
 		};
@@ -257,17 +263,17 @@
 </script>
 
 <div class="chat-editor-area relative">
-	{#if value.trim().length === 0}
-		<div class="pointer-events-none absolute left-2 top-2 text-sm opacity-50" aria-hidden="true">
-			{label}…
+	{#if !value}
+		<div class="chat-placeholder" aria-hidden="true">
+			Ask anything
 		</div>
 	{/if}
-	<div class="chat-editor-host min-h-[48px] px-2 py-2" bind:this={host}></div>
-	{#if mentionOpen}
+	<div class="chat-editor-host" bind:this={host}></div>
+	{#if mentionOpen && mentionAnchor}
 		<FileMentionMenu
 			files={mentionFiles}
 			{selectedIndex}
-			coords={mentionCoords}
+			anchor={mentionAnchor}
 			onFilePick={pickMention}
 			onClose={closeMention}
 		/>

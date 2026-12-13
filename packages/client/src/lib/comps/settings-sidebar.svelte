@@ -20,7 +20,7 @@
 
 <nav class="settings-sidebar" aria-label="Settings categories" bind:this={navigation}>
 	<div class="settings-section-label">
-		Workspace
+		Settings
 	</div>
 
 	<button

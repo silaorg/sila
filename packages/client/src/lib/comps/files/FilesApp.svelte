@@ -6,6 +6,8 @@
 	import Upload from 'lucide-svelte/icons/upload';
 	import type { WorkspaceFsEntry } from '../../api-client';
 	import { useWorkspaceUi } from '../../workspace-ui-context';
+	import Modal from '../ui/modal.svelte';
+	import ContextMenu from '../ui/context-menu.svelte';
 	import DragOverlay from './drag-overlay.svelte';
 	import FileBrowserBreadcrumbs from './FileBrowserBreadcrumbs.svelte';
 	import FileBrowserItem from './FileBrowserItem.svelte';
@@ -36,7 +38,8 @@
 	let uploading = $state(false);
 	let externalDragOver = $state(false);
 	let errorMessage = $state('');
-	let menu = $state<{ x: number; y: number } | null>(null);
+	let removal = $state<WorkspaceFsEntry[]>([]);
+	let menu = $state<{ x: number; y: number; target: HTMLElement } | null>(null);
 	let dragCandidate = $state<{ path: string; startX: number; startY: number } | null>(null);
 	let dragging = $state(false);
 	let dragX = $state(0);
@@ -55,6 +58,7 @@
 		workspaceUi.filesystemVersion;
 		const workspaceId = workspaceUi.currentWorkspaceId;
 		const path = workspaceId === loadedWorkspaceId ? untrack(() => currentPath) : '';
+		if (loadedWorkspaceId !== workspaceId) removal = [];
 		loadedWorkspaceId = workspaceId;
 		void loadDirectory(path);
 	});
@@ -268,13 +272,19 @@
 		}
 	}
 
-	async function deleteSelected() {
-		if (selectedEntries.length === 0) return;
-		if (!confirm(`Delete ${selectedEntries.length === 1 ? selectedEntries[0].name : `${selectedEntries.length} items`}?`)) return;
+	function confirmRemoval() {
+		removal = selectedEntries;
 		menu = null;
+	}
+
+	async function deleteSelected() {
+		const workspaceId = workspaceUi.currentWorkspaceId;
+		const entriesToRemove = removal;
+		removal = [];
 		errorMessage = '';
 		try {
-			for (const entry of selectedEntries) {
+			for (const entry of entriesToRemove) {
+				if (workspaceUi.currentWorkspaceId !== workspaceId) return;
 				await workspaceUi.removeWorkspaceEntry(entry.path);
 			}
 			await loadDirectory();
@@ -294,11 +304,11 @@
 		event.preventDefault();
 		event.stopPropagation();
 		if (!selectedPaths.has(entry.path)) selectSingle(entry);
-		menu = { x: event.clientX, y: event.clientY };
+		menu = { x: event.clientX, y: event.clientY, target: event.currentTarget as HTMLElement };
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (renamingPath || creatingFolder || menu) return;
+		if (renamingPath || creatingFolder || menu || removal.length) return;
 		if (event.key === 'Backspace' && currentPath) {
 			event.preventDefault();
 			void loadDirectory(currentPath.split('/').filter(Boolean).slice(0, -1).join('/'));
@@ -310,14 +320,12 @@
 			renamingPath = selectedEntry.path;
 		} else if (event.key === 'Delete' && selectedEntries.length > 0) {
 			event.preventDefault();
-			void deleteSelected();
+			confirmRemoval();
 		} else if (event.key === 'Escape') {
 			clearSelection();
 		}
 	}
 </script>
-
-<svelte:window onclick={() => (menu = null)} />
 
 <div
 	class="flex size-full flex-col overflow-hidden"
@@ -481,49 +489,61 @@
 </div>
 
 {#if menu && selectedEntries.length > 0}
-	<div
-		class="fixed z-[60] w-48 rounded-lg border border-surface-200-800 bg-surface-50-950 p-1 shadow-xl"
-		style={`left:${menu.x}px; top:${menu.y}px`}
-		role="menu"
-		tabindex="-1"
-	>
-		<button
-			type="button"
-			class="btn btn-sm w-full justify-start"
-			disabled={!selectedEntry}
-			onclick={() => selectedEntry && openEntry(selectedEntry)}
-		>
-			Open
-		</button>
-		<button
-			type="button"
-			class="btn btn-sm w-full justify-start"
-			disabled={!selectedEntry || selectedEntry.type !== 'file'}
-			onclick={() => {
-				if (selectedEntry?.type === 'file') {
-					workspaceUi.openWorkspaceFileInTab(selectedEntry);
-					workspaceUi.swins.clear();
-				}
-				menu = null;
-			}}
-		>
-			Open in new tab
-		</button>
-		<button
-			type="button"
-			class="btn btn-sm w-full justify-start"
-			disabled={!selectedEntry}
-			onclick={() => {
-				if (selectedEntry) renamingPath = selectedEntry.path;
-				menu = null;
-			}}
-		>
-			Rename
-		</button>
-		<button type="button" class="btn btn-sm w-full justify-start text-error-500" onclick={() => void deleteSelected()}>
-			Delete
-		</button>
-	</div>
+	<ContextMenu open point={menu} label="File actions" onClose={() => menu = null}>
+		{#snippet content()}
+			<button
+				type="button"
+				role="menuitem"
+				disabled={!selectedEntry}
+				onclick={() => selectedEntry && openEntry(selectedEntry)}
+			>
+				Open
+			</button>
+			<button
+				type="button"
+				role="menuitem"
+				disabled={!selectedEntry || selectedEntry.type !== 'file'}
+				onclick={() => {
+					if (selectedEntry?.type === 'file') {
+						workspaceUi.openWorkspaceFileInTab(selectedEntry);
+						workspaceUi.swins.clear();
+					}
+					menu = null;
+				}}
+			>
+				Open in new tab
+			</button>
+			<button
+				type="button"
+				role="menuitem"
+				disabled={!selectedEntry}
+				onclick={() => {
+					if (selectedEntry) renamingPath = selectedEntry.path;
+					menu = null;
+				}}
+			>
+				Rename
+			</button>
+			<button type="button" role="menuitem" class="text-error-500" onclick={confirmRemoval}>
+				Delete
+			</button>
+		{/snippet}
+	</ContextMenu>
+{/if}
+
+{#if removal.length}
+	<Modal label="Delete files" onClose={() => removal = []}>
+		<section class="swins-window form-window">
+			<header class="swins-header"><h2 class="break-all font-semibold">Delete {removal.length === 1 ? removal[0].name : `${removal.length} items`}?</h2></header>
+			<div class="swins-content">
+				<p>This removes the selection from your workspace.</p>
+				<div class="mt-5 flex justify-end gap-2">
+					<button class="btn preset-outlined-surface-500" onclick={() => removal = []}>Cancel</button>
+					<button class="btn preset-filled-error-500" onclick={() => void deleteSelected()}>Delete</button>
+				</div>
+			</div>
+		</section>
+	</Modal>
 {/if}
 
 {#if marqueeRect}

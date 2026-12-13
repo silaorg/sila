@@ -1,89 +1,131 @@
 <script lang="ts">
-	import { Popover } from '@skeletonlabs/skeleton-svelte';
-	import type { Snippet } from 'svelte';
+	import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+	import { tick, type Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { TargetVisibilityMonitor } from '../../utils/visibility-monitor';
+	import Modal from './modal.svelte';
 
 	let {
-		open = false,
-		onOpenChange,
-		placement = 'bottom',
-		zIndex = '50',
-		closeOnInteractOutside = true,
-		closeOnEscape = true,
-		triggerClassNames = '',
-		maxWidth = '320px',
-		content,
-		trigger,
-		arrow = true,
-		onTargetHidden
+		label, open = $bindable(false), point, trigger, content, onClose
 	}: {
-		open: boolean;
-		onOpenChange: (event: { open: boolean }) => void;
-		placement?: 'top' | 'right' | 'bottom' | 'left';
-		zIndex?: string;
-		closeOnInteractOutside?: boolean;
-		closeOnEscape?: boolean;
-		triggerClassNames?: string;
-		maxWidth?: string;
-		content: Snippet<[]>;
-		trigger: Snippet<[HTMLButtonAttributes]>;
-		arrow?: boolean;
-		onTargetHidden?: () => void;
+		label: string;
+		open?: boolean;
+		point?: { x: number; y: number; target: HTMLElement };
+		trigger?: Snippet<[HTMLButtonAttributes]>;
+		content: Snippet;
+		onClose?: () => void;
 	} = $props();
 
-	let wrapperElement: HTMLElement;
-	let visibilityMonitor: TargetVisibilityMonitor | null = null;
+	const narrow = new MediaQuery('(max-width: 720px)');
+	let root: HTMLDivElement;
+	let surface = $state<HTMLElement>();
+	const anchor = () => point?.target ?? root.querySelector('button');
 
-	function findTriggerElement() {
-		const candidate = wrapperElement?.querySelector(
-			'[data-popover-trigger], [role="button"], button'
-		);
-		if (candidate instanceof HTMLElement) return candidate;
-		const firstChild = wrapperElement?.firstElementChild;
-		return firstChild instanceof HTMLElement ? firstChild : null;
+	function close(restore = true) {
+		if (restore && !narrow.current) anchor()?.focus({ preventScroll: true });
+		open = false;
+		onClose?.();
+	}
+
+	function items(node: HTMLElement) {
+		return [...node.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')];
 	}
 
 	$effect(() => {
-		if (open) {
-			const triggerElement = findTriggerElement();
-			if (triggerElement) {
-				visibilityMonitor = new TargetVisibilityMonitor(triggerElement, () => {
-					onOpenChange({ open: false });
-					onTargetHidden?.();
-				});
-				visibilityMonitor.start();
-			}
-		} else {
-			visibilityMonitor?.stop();
-			visibilityMonitor = null;
+		const node = surface;
+		if (!open || !node) return;
+		if (narrow.current) {
+			void tick().then(() => node.focus({ preventScroll: true }));
+			return;
 		}
+		const target = anchor();
+		if (!target) return;
+		const position = point;
+		const reference = position
+			? { getBoundingClientRect: () => new DOMRect(position.x, position.y, 0, 0) }
+			: target;
 
-		return () => visibilityMonitor?.stop();
+		// Native popovers escape scrolling panes and stay above their parent dialog.
+		node.showPopover();
+		const stop = autoUpdate(reference, node, async () => {
+			const { x, y } = await computePosition(reference, node, {
+				strategy: 'fixed', placement: 'bottom-start',
+				middleware: [offset(position ? 0 : 4), flip(), shift({ padding: 6, crossAxis: true })]
+			});
+			node.style.left = x + 'px';
+			node.style.top = y + 'px';
+		});
+		const monitor = new TargetVisibilityMonitor(target, () => close(false));
+		monitor.start();
+		(items(node)[0] ?? node).focus({ preventScroll: true });
+		const outside = (event: PointerEvent) => {
+			if (!event.composedPath().includes(node) && !event.composedPath().includes(root)) close(false);
+		};
+		document.addEventListener('pointerdown', outside, true);
+		return () => {
+			stop();
+			monitor.stop();
+			document.removeEventListener('pointerdown', outside, true);
+		};
 	});
+
+	function keydown(event: KeyboardEvent) {
+		if (!surface) return;
+		const choices = items(surface);
+		const index = choices.indexOf(document.activeElement as HTMLElement);
+		let next: number;
+		switch (event.key) {
+			case 'ArrowDown': next = (index + 1) % choices.length; break;
+			case 'ArrowUp': next = index <= 0 ? choices.length - 1 : index - 1; break;
+			case 'Home': next = 0; break;
+			case 'End': next = choices.length - 1; break;
+			case 'Tab':
+			case 'Escape':
+				if (narrow.current) return;
+				event.preventDefault();
+				event.stopPropagation();
+				close();
+				return;
+			default: return;
+		}
+		event.preventDefault();
+		choices[next]?.focus();
+	}
 </script>
 
-<div bind:this={wrapperElement}>
-	<Popover
-		{open}
-		{onOpenChange}
-		positioning={{ placement, strategy: 'fixed' }}
-		{closeOnInteractOutside}
-		{closeOnEscape}
+{#snippet menu(sheet: boolean)}
+	<div
+		bind:this={surface}
+		popover={sheet ? undefined : 'manual'}
+		class="menu-surface"
+		class:menu-sheet={sheet}
+		role="menu"
+		aria-label={label}
+		tabindex="-1"
+		onkeydown={keydown}
+		onclick={(event) => {
+			if ((event.target as Element).closest('[role^="menuitem"]')) close();
+		}}
 	>
-		<Popover.Trigger element={trigger} class={triggerClassNames} />
-		<Popover.Positioner style={`z-index: ${zIndex}`}>
-			<Popover.Content
-				class="context-menu card space-y-2 border border-surface-100-900 bg-surface-50-950 p-2 shadow-lg"
-				style={`max-width: ${maxWidth}`}
-			>
-				{@render content()}
-				{#if arrow}
-					<Popover.Arrow class="bg-surface-50-950">
-						<Popover.ArrowTip class="bg-surface-50-950" />
-					</Popover.Arrow>
-				{/if}
-			</Popover.Content>
-		</Popover.Positioner>
-	</Popover>
+		{@render content()}
+	</div>
+{/snippet}
+
+<div class="menu-root" bind:this={root}>
+	{#if trigger}
+		{@render trigger({ 'aria-haspopup': 'menu', 'aria-expanded': open, onclick: () => open = !open })}
+	{/if}
+	{#if open}
+		{#if narrow.current}
+			<Modal {label} onClose={() => close()}>
+				<section class="swins-window action-list">
+					<header class="swins-header"><h2>{label}</h2></header>
+					{@render menu(true)}
+				</section>
+			</Modal>
+		{:else}
+			{@render menu(false)}
+		{/if}
+	{/if}
 </div>

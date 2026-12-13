@@ -34,11 +34,7 @@
 		white-space: normal;
 	}
 
-	:global(.chat-message p + p),
-	:global(.chat-message pre),
-	:global(.chat-message ul),
-	:global(.chat-message ol),
-	:global(.chat-message blockquote) {
+	.chat-message :global(:is(p, pre, ul, ol, blockquote, table):not(:first-child)) {
 		margin-top: 0.75rem;
 	}
 
@@ -60,12 +56,24 @@
 	:global(.chat-message pre) {
 		overflow-x: auto;
 		border-radius: 0.5rem;
-		background: color-mix(in oklab, var(--color-surface-950) 6%, transparent);
+		background: color-mix(in oklab, var(--color-surface-950-50) 6%, transparent);
 		padding: 0.75rem;
 	}
 
-	:global(.dark .chat-message pre) {
-		background: color-mix(in oklab, var(--color-surface-50) 8%, transparent);
+	.chat-message :global(table) {
+		display: block;
+		overflow-x: auto;
+		text-align: left;
+	}
+
+	.chat-message :global(:is(td, th)) {
+		border-bottom: 1px solid var(--app-line);
+		padding: 6px 12px;
+	}
+
+	.chat-message :global(blockquote) {
+		border-left: 3px solid var(--app-line);
+		padding-left: 1rem;
 	}
 
 	:global(.chat-message code) {

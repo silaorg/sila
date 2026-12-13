@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { computePosition, flip, offset, shift } from '@floating-ui/dom';
+	import { autoUpdate, computePosition, flip, offset, shift, type VirtualElement } from '@floating-ui/dom';
 	import FileText from 'lucide-svelte/icons/file-text';
 	import type { FileMention } from './chat-mention-plugin';
 
 	let {
 		files,
 		selectedIndex,
-		coords,
+		anchor,
 		onFilePick,
 		onClose
 	}: {
 		files: FileMention[];
 		selectedIndex: number;
-		coords: { x: number; y: number };
+		anchor: VirtualElement;
 		onFilePick: (file: FileMention, event?: MouseEvent) => void;
 		onClose: () => void;
 	} = $props();
@@ -23,37 +23,31 @@
 		hoveredIndex !== null ? files[hoveredIndex] : files[selectedIndex]
 	);
 
-	async function updatePosition() {
-		if (!menuElement) return;
-		const reference = {
-			getBoundingClientRect: () => ({
-				x: coords.x,
-				y: coords.y,
-				left: coords.x,
-				right: coords.x,
-				top: coords.y,
-				bottom: coords.y,
-				width: 0,
-				height: 0
-			}) as DOMRect
-		};
-		const position = await computePosition(reference, menuElement, {
-			placement: 'bottom-start',
-			strategy: 'fixed',
-			middleware: [offset(4), flip(), shift({ padding: 8 })]
+	$effect(() => {
+		const node = menuElement;
+		if (!node) return;
+		const reference = anchor;
+		if (!node.matches(':popover-open')) node.showPopover();
+		return autoUpdate(reference, node, async () => {
+			const { x, y } = await computePosition(reference, node, {
+				placement: 'bottom-start', strategy: 'fixed',
+				middleware: [offset(6), flip(), shift({ padding: 8, crossAxis: true })]
+			});
+			node.style.left = x + 'px';
+			node.style.top = y + 'px';
 		});
-		menuElement.style.left = `${position.x}px`;
-		menuElement.style.top = `${position.y}px`;
-	}
+	});
 
 	$effect(() => {
-		if (menuElement) void updatePosition();
+		menuElement?.querySelectorAll('button')[selectedIndex]?.scrollIntoView({ block: 'nearest' });
 	});
 </script>
 
 <div
 	bind:this={menuElement}
-	class="file-mention-menu card fixed z-50 flex rounded-md border border-surface-100-900 bg-surface-50-950 text-sm shadow-lg"
+	class="file-mention-menu menu-surface flex"
+	popover="manual"
+	aria-label="Mention a file"
 	role="menu"
 	tabindex="-1"
 	onmousedown={(event) => event.stopPropagation()}
@@ -61,14 +55,14 @@
 		if (event.key === 'Escape') onClose();
 	}}
 >
-	<div class="min-w-[240px] p-2">
-		<p class="mb-2 text-xs font-semibold uppercase tracking-wide">Mention a file</p>
+	<div class="min-w-0 w-64 p-1">
+		<p class="p-2 text-xs text-surface-600-400">Mention a file</p>
 		<div class="flex max-h-64 flex-col gap-1 overflow-y-auto">
 			{#each files as file, index (file.reference)}
 				<button
 					type="button"
-					class="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-surface-100-900"
-					class:bg-surface-100-900={index === selectedIndex}
+					role="menuitem"
+					class:selected={index === selectedIndex}
 					onmouseenter={() => hoveredIndex = index}
 					onmouseleave={() => hoveredIndex = null}
 					onmousedown={(event) => event.preventDefault()}
@@ -109,6 +103,11 @@
 <style>
 	.file-mention-menu {
 		max-width: calc(100vw - 16px);
+		max-height: calc(100dvh - 16px);
+	}
+
+	.file-mention-menu button.selected {
+		background: var(--app-selected);
 	}
 
 	@media (max-width: 720px) {

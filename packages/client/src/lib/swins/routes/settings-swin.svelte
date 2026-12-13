@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from 'lucide-svelte/icons/check';
+	import X from 'lucide-svelte/icons/x';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import { tick } from 'svelte';
 	import {
@@ -120,17 +121,22 @@
 		}}
 	/>
 
-	<section class="settings-panel" aria-labelledby="settings-page-heading">
-		<button type="button" class="settings-back" onclick={async () => {
+	<header class="settings-heading swins-header">
+		<button type="button" class="settings-back chrome-icon-button" aria-label="Back to settings" onclick={async () => {
 			mobileDetail = false;
 			await tick();
 			categories?.focusActive();
 		}}>
-			<ChevronLeft size={18} /> Back to settings
+			<ChevronLeft size={18} />
 		</button>
 		<h2 id="settings-page-heading" tabindex="-1" bind:this={pageHeading}>
-			{activePage === 'providers' ? 'Model Providers' : 'Preferences'}
+			{workspaceUi.layout.isMobile && !mobileDetail ? 'Workspace settings' : activePage === 'providers' ? 'Model Providers' : 'Preferences'}
 		</h2>
+		<button class="chrome-icon-button" aria-label="Close settings" onclick={() => workspaceUi.swins.pop()}>
+			<X size={18} />
+		</button>
+	</header>
+	<section class="settings-panel" aria-labelledby="settings-page-heading">
 		{#if loading}
 			<p class="py-10 text-center text-sm text-surface-500">Loading settings…</p>
 		{:else if settings && activePage === 'providers'}

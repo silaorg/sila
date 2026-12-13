@@ -14,7 +14,8 @@ export default defineConfig({
 	server: {
 		host: '127.0.0.1',
 		port: apiPort,
-		strictPort: true
+		strictPort: true,
+		fs: { allow: ['../client/src/lib/assets'] }
 	},
 	ssr: {
 		external: ['heswe', 'heswe/app-workspace-service']

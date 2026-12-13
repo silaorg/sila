@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import electron from "electron";
+import { buildHost, hostPath } from "./host.mjs";
 import { createServer, preview } from "vite";
 
 const desktopRoot = fileURLToPath(new URL("../", import.meta.url));
 const built = process.env.HESWE_DESKTOP_BUILT === "1";
 const apiUrl = process.env.HESWE_API_URL || "http://127.0.0.1:39900";
-const desktopUrl = process.env.HESWE_DASHBOARD_URL || "http://127.0.0.1:39901";
+const executable = hostPath(built);
 const startup = new AbortController();
 let renderer;
 let child;
@@ -19,10 +19,7 @@ async function close(code = 0) {
   closing = (async () => {
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const exited = new Promise((resolveExit) => child.once("exit", resolveExit));
-      if (child.connected) child.send("heswe-desktop:stop", (error) => {
-        if (error) child.kill();
-      });
-      else child.kill();
+      child.kill();
       const forceQuit = setTimeout(() => child.kill("SIGKILL"), 5_000);
       forceQuit.unref();
       await exited;
@@ -68,7 +65,8 @@ async function waitForApi() {
 }
 
 try {
-  if (built && !existsSync(new URL("../build/index.html", import.meta.url))) {
+  if (!built) buildHost(false);
+  if (built && (!existsSync(executable) || !existsSync(new URL("../build/index.html", import.meta.url)))) {
     throw new Error("Build the desktop client first with npm run build:desktop.");
   }
   const options = {
@@ -81,13 +79,10 @@ try {
   if (startup.signal.aborted) {
     await close();
   } else {
-    const environment = { ...process.env, HESWE_DESKTOP_URL: desktopUrl };
-    delete environment.ELECTRON_RUN_AS_NODE;
-    child = spawn(electron, [desktopRoot], {
+    child = spawn(executable, [], {
       cwd: desktopRoot,
-      env: environment,
-      detached: process.platform !== "win32",
-      stdio: ["inherit", "inherit", "inherit", "ipc"],
+      env: { ...process.env, HESWE_DASHBOARD_PORT: process.env.HESWE_DASHBOARD_PORT || "39901" },
+      stdio: "inherit",
     });
     child.once("error", (error) => {
       console.error(`Unable to launch Heswe AI desktop: ${error.message}`);

@@ -21,7 +21,8 @@
     "dev:dashboard": "npm run dev:dashboard -w web",
     "dev:ports": "node scripts/dev.mjs --ports",
     "test:dev": "node --test scripts/dev.test.mjs",
-    "test": "npm run test:dev && npm run --workspaces --if-present test"
+    "test": "npm run test:dev && npm run --workspaces --if-present test",
+    "test:desktop": "node packages/desktop/scripts/smoke.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

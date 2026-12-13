@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Modal from '../comps/ui/modal.svelte';
 	import Download from 'lucide-svelte/icons/download';
 	import File from 'lucide-svelte/icons/file';
 	import SquareArrowOutUpRight from 'lucide-svelte/icons/square-arrow-out-up-right';
@@ -20,12 +21,6 @@
 		return 'download';
 	});
 
-	function handleKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !activeFile) return;
-		event.preventDefault();
-		viewer.close();
-	}
-
 	function openInTab() {
 		if (!activeFile) return;
 		workspaceUi.openWorkspaceFileInTab(activeFile);
@@ -34,19 +29,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if activeFile}
-	<div
-		class="fixed inset-0 z-[70] flex cursor-default items-center justify-center bg-black/90"
-	>
-		<button
-			type="button"
-			class="absolute inset-0 size-full cursor-default"
-			aria-label="Close preview"
-			onclick={() => viewer.close()}
-		></button>
-		<div class="absolute right-4 top-4 z-10 flex flex-col gap-2">
+	<Modal fullscreen label={activeFile.name} onClose={() => viewer.close()}>
+		<div class="preview-controls absolute right-4 top-4 z-10 flex flex-col gap-2">
 			<button
 				type="button"
 				class="btn-icon bg-black/50 text-white hover:bg-black/70"
@@ -76,25 +61,19 @@
 			{/if}
 		</div>
 
-		<div
-			class="relative max-h-full max-w-full p-8"
-			role="dialog"
-			aria-modal="true"
-			aria-label={activeFile.name}
-			tabindex="-1"
-		>
+		<div class="relative max-h-full max-w-full p-8">
 			{#if previewType === 'image'}
 				<img
 					src={url}
 					alt={activeFile.name}
-					class="max-h-[calc(100vh-4rem)] max-w-[calc(100vw-4rem)] object-contain"
+					class="max-h-[calc(100dvh-4rem)] max-w-[calc(100vw-4rem)] object-contain"
 				/>
 			{:else if previewType === 'video'}
 				<video
 					src={url}
 					controls
 					autoplay
-					class="max-h-[calc(100vh-4rem)] max-w-[calc(100vw-4rem)]"
+					class="max-h-[calc(100dvh-4rem)] max-w-[calc(100vw-4rem)]"
 				>
 					<track kind="captions" />
 				</video>
@@ -105,7 +84,7 @@
 				</div>
 			{:else if previewType === 'pdf'}
 				<div
-					class="flex h-[calc(100vh-8rem)] w-[min(75rem,calc(100vw-5rem))] flex-col overflow-hidden rounded bg-surface-50-950 shadow-sm"
+					class="flex h-[calc(100dvh-8rem)] w-[min(75rem,calc(100vw-5rem))] flex-col overflow-hidden rounded bg-surface-50-950 shadow-sm"
 				>
 					<header class="border-b border-surface-200-800 p-4">
 						<h3 class="break-words text-sm font-medium">{activeFile.name}</h3>
@@ -114,7 +93,7 @@
 				</div>
 			{:else if previewType === 'text'}
 				<div
-					class="flex max-h-[calc(100vh-8rem)] w-[min(56rem,calc(100vw-5rem))] flex-col overflow-hidden rounded bg-surface-50-950 shadow-sm"
+					class="flex max-h-[calc(100dvh-8rem)] w-[min(56rem,calc(100vw-5rem))] flex-col overflow-hidden rounded bg-surface-50-950 shadow-sm"
 				>
 					<header class="border-b border-surface-200-800 p-4">
 						<h3 class="break-words text-sm font-medium">{activeFile.name}</h3>
@@ -131,5 +110,5 @@
 				</div>
 			{/if}
 		</div>
-	</div>
+	</Modal>
 {/if}

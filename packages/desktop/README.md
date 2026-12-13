@@ -1,35 +1,50 @@
 # Heswe AI Desktop
 
-A thin Electron shell that mounts `HesweAiApp` from `@heswe/client`, the same
-package used by the web app. Workspaces, authentication, files, and agents stay
-in the existing Heswe AI API. The renderer has no Node or filesystem access.
+The desktop app runs the shared Svelte client inside sandboxed Chromium.
+The Rust host and bundler are adapted from Heswe Notes (mindbook-app dev,
+50eb9db). Cargo.lock pins the CEF distribution. The app builds independently
+of a Notes checkout.
 
-Run from the repository root:
+## Setup
 
-```sh
-npm run dev:desktop
-```
+Run `npm run setup` from the AI repository root with Node 22.20 or later
+in the Node 22 line. Install stable Rust with Cargo, CMake, Ninja and a
+native toolchain. Use Command Line Tools on macOS, Visual Studio C++ Build
+Tools with MSVC on Windows, or a C++ compiler and Chromium runtime libraries
+on Linux. Linux also needs a display and Chromium sandbox support.
 
-The launcher starts the local API and desktop renderer on an available port
-pair, then opens a native window. Interface edits update live. Restart the
-command after changing Electron main code. Quitting the app stops its local
-services. Storage defaults to the checkout's `.data/` directory.
+Run these commands from the AI repository root.
 
-To build the shared client and launch that build:
+- `npm run dev:desktop` builds a debug host and starts live reload.
+- `npm run build:desktop` builds the renderer and bundles the release host
+  under `packages/desktop/target/release/bundle/`.
+- `npm run start:desktop` launches the built app and its local API.
+- `npm run test:desktop` exercises the built window with a disposable
+  profile, temporary workspaces and the Mock provider.
 
-```sh
-npm run build:desktop
-npm run start:desktop
-```
+The first native build downloads CEF. Set `CEF_PATH` to an absolute path
+to a matching unpacked distribution to reuse a local copy. Restart the
+development command after editing Rust.
 
-`start:desktop` still runs the local API in development mode so agents can use
-local Node processes. These commands do not create a distributable installer.
+## Runtime
+
+Launch through npm so the local API and renderer start on an available
+loopback port pair. The app still needs Node to run the server and agents.
+Quitting the window stops the services. The bundle is for local use and
+does not include a standalone installer.
+
+On macOS the tabs and sidebar share the title bar with the system window
+buttons. Windows and Linux use the system frame. External web links open
+in the default browser. The renderer has no Node or direct filesystem access.
+
+Workspaces and authentication data still default to the checkout's `.data/`.
+The host keeps its browser profile under `Heswe AI/Chromium` in the user
+configuration directory. Set `HESWE_AI_USER_DATA` to override the parent
+of `Chromium`. Sign in again after switching from Electron. Cookies and
+local layout preferences start fresh. macOS may request Keychain access.
 
 ## App icon
 
-`resources/icon.svg` is the adopted Heswe AI `/ai` Compact balanced icon.
-`app-icon.json` records its version and source hash. The window uses `icon.png`;
-the macOS Dock uses `macos-icon-main.png`. ICO and ICNS exports are retained for
-future packaging. Browser icons are copied into this shell's `public/` and the
-web app's `static/` directory. Update these local copies from the coordinator's
-`brand/app-icons/ai/` pack when changing the icon family.
+The macOS bundle uses `resources/icon.icns`. Browser icons live under
+`public/` and the web app's `static/` directory. Update the local copies
+from the coordinator's `brand/app-icons/ai/` pack when changing the icon family.
