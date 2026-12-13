@@ -71,26 +71,17 @@ export class SlackTransport {
   async resolveInboundFiles(message) {
     const resolvedFiles = [];
     for (const file of getMessageFiles(message)) {
-      const direct = normalizeInboundFile(file);
-      if (direct) {
-        resolvedFiles.push(direct);
-        continue;
-      }
-
+      let attachment = normalizeInboundFile(file);
       const fileId = getSlackFileId(file);
-      if (!fileId || !this.app.client?.files?.info) {
-        continue;
-      }
-
-      try {
-        const info = await this.app.client.files.info({ file: fileId });
-        const enriched = normalizeInboundFile(info?.file);
-        if (enriched) {
-          resolvedFiles.push(enriched);
+      if (!attachment.fileUrl && fileId && this.app.client?.files?.info) {
+        try {
+          const info = await this.app.client.files.info({ file: fileId });
+          if (info?.file) attachment = normalizeInboundFile({ ...file, ...info.file });
+        } catch (error) {
+          console.error(`Failed to resolve Slack file info for ${fileId}:`, error);
         }
-      } catch (error) {
-        console.error(`Failed to resolve Slack file info for ${fileId}:`, error);
       }
+      resolvedFiles.push(attachment);
     }
     return resolvedFiles;
   }

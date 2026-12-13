@@ -383,7 +383,8 @@ test("slack runtime replies to top-level DM messages in a new thread", async () 
   });
 });
 
-test("slack file uploads are forwarded as relative dated paths", async () => {
+test("slack forwards stored paths and identifies unavailable attachments in each message", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { channelPath } = await createWorkspaceFixture();
   const mockApp = createMockSlackApp();
   const runtimeCalls = [];
@@ -412,6 +413,7 @@ test("slack file uploads are forwarded as relative dated paths", async () => {
       },
       async storeSlackFile(input) {
         storedFiles.push(input);
+        if (input.originalName === "draft.txt") throw new Error("private download detail");
         return await writeFakeStoredFile(input.threadDir, input.createdAt, input.originalName);
       },
     },
@@ -422,7 +424,8 @@ test("slack file uploads are forwarded as relative dated paths", async () => {
     channel: "C777",
     user: "U123",
     subtype: "file_share",
-    ts: toSlackTimestamp(new Date("2026-11-20T09:30:00Z")),
+    ts: toSlackTimestamp(new Date(2026, 10, 20, 9, 30)),
+    text: "Compare the attachments",
     files: [
       {
         id: "F900",
@@ -430,14 +433,30 @@ test("slack file uploads are forwarded as relative dated paths", async () => {
         mimetype: "application/pdf",
         url_private_download: "https://example.test/file/F900/download",
       },
+      { id: "F901", name: "draft.txt", url_private: "https://example.test/private-draft" },
+      { id: "F902", name: "missing.txt" },
     ],
+  });
+  await mockApp.emitMessage({
+    channel: "C777",
+    user: "U123",
+    subtype: "file_share",
+    ts: toSlackTimestamp(new Date(2026, 10, 20, 9, 31)),
+    files: [{ id: "F903", name: "only.txt" }],
   });
   await channel.stop();
 
-  assert.equal(storedFiles.length, 1);
+  assert.equal(storedFiles.length, 2);
   assert.equal(storedFiles[0].fileUrl, "https://example.test/file/F900/download");
-  assert.equal(runtimeCalls.length, 1);
-  assert.match(runtimeCalls[0].text, /files\/2026\/11\/20\/report\.pdf/);
+  assert.equal(runtimeCalls.length, 2);
+  assert.equal(runtimeCalls[0].text, [
+    "[Uploaded a file: files/2026/11/20/report.pdf]",
+    '[Attachment unavailable: "draft.txt"]',
+    '[Attachment unavailable: "missing.txt"]',
+    "",
+    "Compare the attachments",
+  ].join("\n"));
+  assert.equal(runtimeCalls[1].text, '[Attachment unavailable: "only.txt"]');
 });
 
 test("slack runtime keeps top-level channel messages in separate local conversations", async () => {

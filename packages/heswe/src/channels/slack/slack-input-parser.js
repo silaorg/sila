@@ -71,18 +71,9 @@ export function getMessageFiles(message) {
 }
 
 export function normalizeInboundFile(file) {
-  if (!file || typeof file !== "object") {
-    return null;
-  }
-
-  const fileUrl = String(file.url_private_download || file.url_private || "").trim();
-  if (!fileUrl) {
-    return null;
-  }
-
   return {
     fileName: getSlackFileName(file),
-    fileUrl,
+    fileUrl: String(file.url_private_download || file.url_private || "").trim() || null,
     label: getSlackFileLabel(file),
   };
 }

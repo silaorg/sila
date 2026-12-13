@@ -9,7 +9,7 @@ import { toAgentRelativePath } from "../channel-utils.js";
  *  channelPath: string;
  *  threadId: string;
  *  normalizedText: string;
- *  files: Array<{ fileUrl: string; fileName: string; label: string }>;
+ *  files: Array<{ fileUrl: string | null; fileName: string; label: string }>;
  *  createdAt: Date;
  *  botUserOAuthToken: string;
  *  storeFile: (input: {
@@ -28,26 +28,30 @@ export async function buildSlackInboundContent(input) {
 
   const threadDir = path.join(input.channelPath, input.threadId);
   await fs.mkdir(threadDir, { recursive: true });
-  const uploadedLines = [];
+  const attachmentLines = [];
 
   for (const file of input.files) {
-    try {
-      const localPath = await input.storeFile({
-        threadDir,
-        fileUrl: file.fileUrl,
-        originalName: file.fileName,
-        createdAt: input.createdAt,
-        botUserOAuthToken: input.botUserOAuthToken,
-      });
-      uploadedLines.push(
-        `[Uploaded a ${file.label}: ${toAgentRelativePath(localPath, threadDir)}]`,
-      );
-    } catch (error) {
-      console.error(`Failed to store Slack file ${file.fileName}:`, error);
+    let localPath;
+    if (file.fileUrl) {
+      try {
+        localPath = await input.storeFile({
+          threadDir,
+          fileUrl: file.fileUrl,
+          originalName: file.fileName,
+          createdAt: input.createdAt,
+          botUserOAuthToken: input.botUserOAuthToken,
+        });
+      } catch (error) {
+        console.error(`Failed to store Slack file ${file.fileName}:`, error);
+      }
     }
+    attachmentLines.push(localPath
+      ? `[Uploaded a ${file.label}: ${toAgentRelativePath(localPath, threadDir)}]`
+      : `[Attachment unavailable: ${JSON.stringify(file.fileName)}]`
+    );
   }
 
-  return [uploadedLines.join("\n"), input.normalizedText]
+  return [attachmentLines.join("\n"), input.normalizedText]
     .filter(Boolean)
     .join("\n\n");
 }
