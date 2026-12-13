@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { SlackChannel } from "../src/channels/slack-channel.js";
 import { Workspace } from "../src/workspace.js";
 
 test("Workspace.run rejects invalid config instead of running with an undefined name", async () => {
@@ -69,6 +70,46 @@ test("Workspace.stop releases channels and allows a clean restart", async () => 
   const workspace = new Workspace(workspacePath);
   await workspace.run();
   await workspace.stop();
+  await workspace.run();
+  await workspace.stop();
+});
+
+test("shutdown during startup waits for the channel and shares its outcome", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-workspace-stop-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const channel = path.join(root, "channels", "slack");
+  await fs.mkdir(channel, { recursive: true });
+  await fs.writeFile(path.join(root, "config.json"), JSON.stringify({ version: 1, name: "example" }));
+  await fs.writeFile(path.join(channel, "config.json"), JSON.stringify({ channel: "slack" }));
+
+  const entered = Promise.withResolvers();
+  const ready = Promise.withResolvers();
+  const order = [];
+  t.mock.method(SlackChannel.prototype, "run", async () => {
+    entered.resolve();
+    await ready.promise;
+    order.push("started");
+  });
+  const stop = t.mock.method(SlackChannel.prototype, "stop", async () => {
+    order.push("stopped");
+    throw new Error("channel shutdown failed");
+  });
+
+  const workspace = new Workspace(root);
+  const starting = workspace.run();
+  await entered.promise;
+  const stops = Promise.allSettled([workspace.stop(), workspace.stop()]);
+  await assert.rejects(workspace.run(), /already running/);
+  ready.resolve();
+  await starting;
+  const results = await stops;
+  assert.deepEqual(order, ["started", "stopped"]);
+  for (const result of results) {
+    assert.equal(result.status, "rejected");
+    assert.match(result.reason.errors[0].message, /channel shutdown failed/);
+  }
+
+  stop.mock.mockImplementation(async () => {});
   await workspace.run();
   await workspace.stop();
 });

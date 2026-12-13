@@ -19,7 +19,7 @@ export class Workspace {
   /** @type {Array<SlackChannel | TelegramChannel>} */
   #channels = [];
 
-  #isRunning = false;
+  #state = { phase: "stopped" };
 
   get name() {
     return this.#name;
@@ -38,33 +38,46 @@ export class Workspace {
   }
 
   async run() {
-    if (this.#isRunning) {
+    if (this.#state.phase !== "stopped") {
       throw new Error("Workspace is already running");
     }
-    this.#isRunning = true;
-
+    const done = this.#start();
+    this.#state = { phase: "starting", done };
     try {
-      const config = await readConfig(this.#path);
-      this.#name = config.name;
-      await this.logDefaultAgentLanguageSelection();
-      await this.runChannels();
-      console.log(`Running workspace: ${this.name} at path: ${this.path}`);
+      await done;
+      if (this.#state.phase === "starting") this.#state = { phase: "running" };
     } catch (error) {
-      const startedChannels = this.#channels.splice(0);
-      await Promise.allSettled(startedChannels.map((channel) => channel.stop()));
-      this.#isRunning = false;
+      await this.stop().catch(() => {});
       throw error;
     }
   }
 
-  async stop() {
-    if (!this.#isRunning) {
-      return;
-    }
+  async #start() {
+    const config = await readConfig(this.#path);
+    this.#name = config.name;
+    await this.logDefaultAgentLanguageSelection();
+    await this.runChannels();
+    console.log(`Running workspace: ${this.name} at path: ${this.path}`);
+  }
 
+  async stop() {
+    const state = this.#state;
+    if (state.phase === "stopped") return;
+    if (state.phase === "stopping") return state.done;
+
+    const started = state.phase === "starting" ? state.done : Promise.resolve();
+    // Even a failed start can have registered channels that need stopping.
+    const done = started
+      .catch(() => {})
+      .then(() => this.#stopChannels())
+      .finally(() => { this.#state = { phase: "stopped" }; });
+    this.#state = { phase: "stopping", done };
+    return done;
+  }
+
+  async #stopChannels() {
     const channels = this.#channels.splice(0);
     const results = await Promise.allSettled(channels.map((channel) => channel.stop()));
-    this.#isRunning = false;
 
     const failures = results
       .filter((result) => result.status === "rejected")
