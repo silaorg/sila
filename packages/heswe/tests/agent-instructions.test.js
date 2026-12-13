@@ -55,3 +55,41 @@ test("loadWorkspaceAgentInstructions ignores binary files in custom instructions
   assert.match(instructions, /<instruction src="agents\/default\/instructions\/base\.md">/);
   assert.equal(instructions.includes("logo.bin"), false);
 });
+
+test("reloads the instruction list when a discovered file is renamed", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-instruction-reload-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const directory = path.join(workspace, "agents", "default", "instructions");
+  const previous = path.join(directory, "draft.md");
+  const current = path.join(directory, "current.md");
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(previous, "Use the workspace style.");
+  const readFile = fs.readFile;
+  t.mock.method(fs, "readFile", async (file, ...args) => {
+    if (file === previous) await fs.rename(previous, current);
+    return readFile(file, ...args);
+  });
+
+  const instructions = await loadWorkspaceAgentInstructions(workspace, "slack");
+  assert.match(instructions, /src="agents\/default\/instructions\/current\.md">Use the workspace style\./);
+  assert.doesNotMatch(instructions, /draft\.md/);
+  assert.match(instructions, /Use Slack mrkdwn syntax/);
+});
+
+test("discovers an instruction directory renamed during traversal", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-instruction-reload-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const directory = path.join(workspace, "agents", "default", "instructions");
+  const previous = path.join(directory, "team");
+  const current = path.join(directory, "shared");
+  await fs.mkdir(previous, { recursive: true });
+  await fs.writeFile(path.join(previous, "style.md"), "Use the workspace style.");
+  const readdir = fs.readdir;
+  t.mock.method(fs, "readdir", async (dir, ...args) => {
+    if (dir === previous) await fs.rename(previous, current);
+    return readdir(dir, ...args);
+  });
+
+  const instructions = await loadWorkspaceAgentInstructions(workspace, "slack");
+  assert.match(instructions, /shared\/style\.md">Use the workspace style\./);
+});

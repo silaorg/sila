@@ -13,7 +13,11 @@ const NULL_BYTE = "\u0000";
  */
 export async function loadWorkspaceAgentInstructions(workspacePath, channel) {
   const normalizedChannel = normalizeChannel(channel);
-  const customInstructionBlocks = await loadCustomInstructionBlocks(workspacePath);
+  const customInstructionBlocks = await loadCustomInstructionBlocks(workspacePath).catch((error) => {
+    if (error?.code !== "ENOENT") throw error;
+    // An entry vanished after it was listed. Discover its replacement before using defaults.
+    return loadCustomInstructionBlocks(workspacePath);
+  });
   if (!customInstructionBlocks.length) {
     return defaultAgentInstructions({ channel: normalizedChannel });
   }
@@ -27,7 +31,8 @@ function normalizeChannel(channel) {
 
 async function loadCustomInstructionBlocks(workspacePath) {
   const directoryPath = path.join(workspacePath, DEFAULT_INSTRUCTIONS_DIR);
-  const filePaths = await listInstructionFiles(directoryPath);
+  const entries = await readDirectoryEntriesOrEmpty(directoryPath);
+  const filePaths = await listInstructionFiles(directoryPath, entries);
   const instructionBlocks = await Promise.all(
     filePaths.map(async (filePath) => {
       const content = await readTextFileOrNull(filePath);
@@ -41,15 +46,15 @@ async function loadCustomInstructionBlocks(workspacePath) {
   return instructionBlocks.filter(Boolean);
 }
 
-async function listInstructionFiles(directoryPath) {
-  const entries = await readDirectoryEntriesOrEmpty(directoryPath);
+async function listInstructionFiles(directoryPath, entries) {
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
   const filePaths = [];
   for (const entry of entries) {
     const entryPath = path.join(directoryPath, entry.name);
     if (entry.isDirectory()) {
-      const nestedFiles = await listInstructionFiles(entryPath);
+      const nestedEntries = await fs.readdir(entryPath, { withFileTypes: true });
+      const nestedFiles = await listInstructionFiles(entryPath, nestedEntries);
       filePaths.push(...nestedFiles);
     } else if (entry.isFile()) {
       filePaths.push(entryPath);
