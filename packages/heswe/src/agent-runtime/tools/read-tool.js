@@ -154,9 +154,22 @@ function buildHeaders(worksheet, headerRowIndex) {
   const row = worksheet.getRow(headerRowIndex);
   const values = Array.isArray(row.values) ? row.values : [];
   const headers = [];
+  const lastColumnByLabel = new Map();
   for (let columnIndex = 1; columnIndex < values.length; columnIndex += 1) {
-    const key = String(toResultCellValue(values[columnIndex]) ?? "").trim();
-    headers[columnIndex] = key || `col_${columnIndex}`;
+    const label = String(toResultCellValue(values[columnIndex]) ?? "").trim();
+    headers[columnIndex] = label;
+    if (label) lastColumnByLabel.set(label, columnIndex);
+  }
+
+  // The last occurrence already supplied the value under a repeated heading.
+  for (let columnIndex = 1; columnIndex < headers.length; columnIndex += 1) {
+    if (lastColumnByLabel.get(headers[columnIndex]) === columnIndex) continue;
+    const base = `col_${columnIndex}`;
+    let key = base;
+    for (let suffix = 2; lastColumnByLabel.has(key); suffix += 1) {
+      key = `${base}_${suffix}`;
+    }
+    headers[columnIndex] = key;
   }
   return headers;
 }
@@ -487,7 +500,7 @@ export function createToolReadDocument(options = {}) {
         },
         asObjects: {
           type: "boolean",
-          description: "Return spreadsheet rows as objects keyed by header row.",
+          description: "Return rows keyed by heading. Blank and earlier repeated headings use col_N (1-based), with a numeric suffix if that key is taken.",
           default: false,
         },
         headerRow: {

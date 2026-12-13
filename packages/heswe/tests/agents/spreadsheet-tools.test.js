@@ -93,6 +93,23 @@ describe("spreadsheetTools", () => {
     strictEqual(Object.hasOwn(sparse.data[0], "Empty"), false);
   });
 
+  it("keeps repeated headings and positional keys distinct in object rows", async () => {
+    const file = "repeated-headers.csv";
+    await fs.promises.writeFile(path.join(tempDir, file), [
+      "Cost,Cost,col_1,,col_4,col_1_2",
+      "10,20,named,notes,other,reserved",
+      "30,,later,,,",
+    ].join("\n"));
+    const read = createToolReadDocument({ baseDir: tempDir });
+    const full = await read.handler({ path: file, asObjects: true });
+    deepStrictEqual(full.data[0], {
+      col_1_3: 10, Cost: 20, col_1: "named", col_4_2: "notes", col_4: "other", col_1_2: "reserved",
+    });
+
+    const sparse = await read.handler({ path: file, asObjects: true, start: 2, fillMissingCells: false });
+    deepStrictEqual(sparse.data, [{ col_1_3: 30, col_1: "later" }]);
+  });
+
   it("auto-detects headers and handles result/compute value modes", async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Report");
