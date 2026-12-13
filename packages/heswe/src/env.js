@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const DOT_ENV_FILE_NAME = ".env";
+const QUOTED_VALUE_BEFORE_COMMENT = /^("(?:[^"\\]|\\.)*"|'[^']*')[ \t]+#/;
 export const ENV_VALUE_PATTERN = /^[^\u0000\r\n]*$/;
 
 export function getWorkspaceEnvPath(workspacePath) {
@@ -118,7 +119,8 @@ function parseDotEnv(raw) {
   return out;
 }
 
-function parseDotEnvValue(valueRaw) {
+function parseDotEnvValue(raw) {
+  const valueRaw = raw.match(QUOTED_VALUE_BEFORE_COMMENT)?.[1] ?? raw;
   if (valueRaw.startsWith('"') && valueRaw.endsWith('"') && valueRaw.length >= 2) {
     try {
       return JSON.parse(valueRaw);
