@@ -1,7 +1,5 @@
 export class TargetVisibilityMonitor {
-	private intersectionObserver?: IntersectionObserver;
-	private mutationObserver?: MutationObserver;
-	private isMonitoring = false;
+	private stopObserving?: () => void;
 
 	constructor(
 		private readonly element: HTMLElement,
@@ -9,23 +7,32 @@ export class TargetVisibilityMonitor {
 	) {}
 
 	start() {
-		if (this.isMonitoring) return;
-		this.isMonitoring = true;
+		if (this.stopObserving) return;
 
-		this.intersectionObserver = new IntersectionObserver(
+		const intersectionObserver = new IntersectionObserver(
 			(entries) => {
 				if (entries[0]?.intersectionRatio === 0) this.onHidden();
 			},
 			{ threshold: 0 }
 		);
-		this.intersectionObserver.observe(this.element);
-
-		this.mutationObserver = new MutationObserver(() => {
-			requestAnimationFrame(() => this.checkVisibility());
+		let pendingFrame: number | undefined;
+		const mutationObserver = new MutationObserver(() => {
+			if (pendingFrame !== undefined) return;
+			pendingFrame = requestAnimationFrame(() => {
+				pendingFrame = undefined;
+				this.checkVisibility();
+			});
 		});
+		this.stopObserving = () => {
+			intersectionObserver.takeRecords();
+			intersectionObserver.disconnect();
+			mutationObserver.disconnect();
+			if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+		};
+		intersectionObserver.observe(this.element);
 		let current: Element | null = this.element;
 		while (current) {
-			this.mutationObserver.observe(current, {
+			mutationObserver.observe(current, {
 				attributes: true,
 				attributeFilter: ['style', 'class'],
 				childList: true
@@ -37,10 +44,8 @@ export class TargetVisibilityMonitor {
 	}
 
 	stop() {
-		if (!this.isMonitoring) return;
-		this.isMonitoring = false;
-		this.intersectionObserver?.disconnect();
-		this.mutationObserver?.disconnect();
+		this.stopObserving?.();
+		this.stopObserving = undefined;
 	}
 
 	private checkVisibility() {

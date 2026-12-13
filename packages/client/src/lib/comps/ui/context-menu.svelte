@@ -33,7 +33,6 @@
 	} = $props();
 
 	let wrapperElement: HTMLElement;
-	let visibilityMonitor: TargetVisibilityMonitor | null = null;
 
 	function findTriggerElement() {
 		const candidate = wrapperElement?.querySelector(
@@ -45,21 +44,15 @@
 	}
 
 	$effect(() => {
-		if (open) {
-			const triggerElement = findTriggerElement();
-			if (triggerElement) {
-				visibilityMonitor = new TargetVisibilityMonitor(triggerElement, () => {
-					onOpenChange({ open: false });
-					onTargetHidden?.();
-				});
-				visibilityMonitor.start();
-			}
-		} else {
-			visibilityMonitor?.stop();
-			visibilityMonitor = null;
-		}
-
-		return () => visibilityMonitor?.stop();
+		if (!open) return;
+		const triggerElement = findTriggerElement();
+		if (!triggerElement) return;
+		const monitor = new TargetVisibilityMonitor(triggerElement, () => {
+			onOpenChange({ open: false });
+			onTargetHidden?.();
+		});
+		monitor.start();
+		return () => monitor.stop();
 	});
 </script>
 
