@@ -60,6 +60,21 @@ describe("readTool", () => {
     ok(result.error.includes("File not found"));
   });
 
+  it("cancels an unused error response and preserves its HTTP status if cleanup fails", async (t) => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel() {
+        cancelled = true;
+        throw new Error("Connection already closed");
+      },
+    });
+    t.mock.method(globalThis, "fetch", async () => new Response(body, { status: 503, statusText: "Unavailable" }));
+    const result = await createToolReadDocument({ baseDir: tempDir }).handler({ path: "https://example.test/report" });
+
+    strictEqual(cancelled, true);
+    strictEqual(result.error, "Failed to fetch URL: 503 Unavailable");
+  });
+
   it("reads HTML when only the URL query mentions a PDF", async () => {
     const tool = createToolReadDocument({ baseDir: tempDir });
 

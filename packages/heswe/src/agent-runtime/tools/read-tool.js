@@ -437,6 +437,7 @@ async function readPdfDocument(fullPath, start, limit) {
 async function readFromUrl(url, start, limit) {
   const response = await fetchRemote(url);
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     return { error: `Failed to fetch URL: ${response.status} ${response.statusText}` };
   }
 
