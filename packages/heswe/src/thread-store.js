@@ -117,11 +117,28 @@ function parseThreadEvents(raw, filePath, fileName) {
   }
 
   if (trimmed.startsWith("[")) {
-    return parseLegacyThreadMessages(raw, filePath, fileName).map(createLegacyMessageEvent);
+    const end = findLegacyArrayEnd(trimmed);
+    const legacy = parseLegacyThreadMessages(trimmed.slice(0, end), filePath, fileName);
+    const appended = trimmed.slice(end);
+    return legacy.map(createLegacyMessageEvent).concat(parseEventLines(appended, filePath, fileName));
   }
 
+  return parseEventLines(trimmed, filePath, fileName);
+}
+
+function findLegacyArrayEnd(raw) {
+  let depth = 0;
+  // Skip complete JSON strings, including escaped quotes, when counting brackets.
+  for (const token of raw.matchAll(/"(?:[^"\\]|\\.)*"|\[|\]/g)) {
+    if (token[0] === "[") depth++;
+    if (token[0] === "]" && --depth === 0) return token.index + 1;
+  }
+  return raw.length; // Let JSON.parse report the incomplete array.
+}
+
+function parseEventLines(raw, filePath, fileName) {
   try {
-    return trimmed
+    return raw
       .split(/\r?\n/)
       .filter((line) => line.trim().length > 0)
       .map((line) => normalizeStoredRecord(JSON.parse(line)));

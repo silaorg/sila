@@ -97,6 +97,24 @@ describe("ThreadStore", () => {
     deepEqual((await store.loadMessages(threadDir)).map((message) => message.text), ["old message", "reply"]);
   });
 
+  it("keeps a legacy array in messages.jsonl readable after new events are appended", async (context) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
+    context.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const file = path.join(threadDir, "messages.jsonl");
+    const text = 'Sample brackets ] [ and a quoted "label"';
+    const legacy = JSON.stringify([{ role: "user", items: [{ type: "text", text }] }], null, 2);
+    await fs.writeFile(file, legacy);
+    const store = new ThreadStore();
+
+    await store.appendMessages(threadDir, [new LangMessage("assistant", "reply")]);
+    await store.appendEvent(threadDir, { type: "compression", summary: "First exchange.", throughMessageCount: 2 });
+
+    const history = await store.loadAgentHistory(threadDir);
+    deepEqual(history.messages.map((message) => message.items[0].text), [text, "reply"]);
+    equal(history.checkpoint.throughMessageCount, 2);
+    equal((await fs.readFile(file, "utf8")).startsWith(legacy), true);
+  });
+
   it("returns the persisted event identities to concurrent first readers", async (context) => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
     context.after(() => fs.rm(threadDir, { recursive: true, force: true }));
