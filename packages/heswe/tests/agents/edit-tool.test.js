@@ -3,6 +3,7 @@ import { ok, strictEqual } from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Document, Packer, Paragraph, TextRun } from "docx";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { createToolEditDocument } from "../../src/agent-runtime/tools/edit-tool.js";
@@ -150,6 +151,23 @@ describe("editTool", () => {
     strictEqual(await read(), "Item,Count\nPen,3\nPencil,4");
     strictEqual((await edit({ operation: "write", content: '[["New"],["Data"]]' })).status, "completed");
     strictEqual(await read(), "New\nData");
+  });
+
+  it("preserves the original Word file when the requested edit changes no text", async () => {
+    const tool = createToolEditDocument({ baseDir: tempDir });
+    const wordPath = path.join(tempDir, "formatted.docx");
+    const paragraph = new Paragraph({ children: [new TextRun({ text: "Heading", bold: true })] });
+    const original = await Packer.toBuffer(new Document({ sections: [{ children: [paragraph] }] }));
+    await fs.promises.writeFile(wordPath, original);
+
+    for (const edit of [
+      { operation: "append", content: "" },
+      { operation: "replace", search: "Heading", replace: "Heading" },
+    ]) {
+      const result = await tool.handler({ path: wordPath, ...edit });
+      strictEqual(result.status, "completed");
+      ok((await fs.promises.readFile(wordPath)).equals(original), edit.operation);
+    }
   });
 
   it("writes, appends, and replaces content in Word documents", async () => {

@@ -218,15 +218,18 @@ async function handleWordEdit(fullPath, inputPath, operation, content, search, r
     return { status: "completed", output: `Wrote Word document ${inputPath}` };
   }
 
-  const existingText = fs.existsSync(fullPath)
+  const fileExists = fs.existsSync(fullPath);
+  const existingText = fileExists
     ? (await mammoth.extractRawText({ buffer: await fs.promises.readFile(fullPath) })).value
     : "";
 
   if (operation === "append") {
-    const prefix = existingText.trimEnd();
     const suffix = String(content ?? "");
-    const merged = prefix.length > 0 && suffix.length > 0 ? `${prefix}\n${suffix}` : `${prefix}${suffix}`;
-    await writeWordDocx(fullPath, merged);
+    if (!fileExists || suffix.length > 0) {
+      const prefix = existingText.trimEnd();
+      const merged = prefix.length > 0 && suffix.length > 0 ? `${prefix}\n${suffix}` : `${prefix}${suffix}`;
+      await writeWordDocx(fullPath, merged);
+    }
     return { status: "completed", output: `Appended to Word document ${inputPath}` };
   }
 
@@ -238,8 +241,10 @@ async function handleWordEdit(fullPath, inputPath, operation, content, search, r
     if (index === -1) {
       return { status: "failed", output: `Search text not found in ${inputPath}` };
     }
-    const updated = `${existingText.slice(0, index)}${replace}${existingText.slice(index + search.length)}`;
-    await writeWordDocx(fullPath, updated);
+    if (search !== replace) {
+      const updated = `${existingText.slice(0, index)}${replace}${existingText.slice(index + search.length)}`;
+      await writeWordDocx(fullPath, updated);
+    }
     return { status: "completed", output: `Replaced text in Word document ${inputPath}` };
   }
 
