@@ -13,7 +13,10 @@ export function createProgressReply(transport) {
   let initialMessage = null;
 
   async function start() {
-    initialMessage ??= transport.send("🤔 Thinking...");
+    initialMessage ??= transport.send("🤔 Thinking...").catch((error) => {
+      console.warn("Failed to post initial progress message:", error);
+      return null;
+    });
     return initialMessage;
   }
 

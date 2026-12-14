@@ -78,3 +78,21 @@ test("a final reply waits for an initial post that is still in flight", async ()
 
   assert.deepEqual(calls, [["send", "🤔 Thinking..."], ["update", 17, "Done"]]);
 });
+
+test("a failed initial post still allows a standalone final reply", async () => {
+  const posted = Promise.withResolvers();
+  const sent = [];
+  const reply = createProgressReply({
+    async send(text) {
+      sent.push(text);
+      return sent.length === 1 ? posted.promise : 17;
+    },
+    async update() { assert.fail("No editable message exists"); },
+  });
+
+  const starting = reply.start();
+  const finishing = reply.sendFinal("Done");
+  posted.reject(new Error("Temporary transport failure"));
+  await Promise.all([starting, finishing]);
+  assert.deepEqual(sent, ["🤔 Thinking...", "Done"]);
+});
