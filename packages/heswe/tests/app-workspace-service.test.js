@@ -505,6 +505,22 @@ test("app files use scoped references for uploads, shared assets, and agent cont
   );
 });
 
+test("long upload names keep their extension in workspace files and chat attachments", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const service = new AppWorkspaceService({ workspacePath });
+  const thread = await service.createThread("user-a");
+  const stem = "meeting-notes-".repeat(15);
+  const file = { name: stem + ".txt", data: Buffer.from("minutes") };
+  const [shared] = await service.uploadWorkspaceFiles("user-a", "", [file]);
+  const [attachment] = await service.uploadFiles("user-a", thread.id, [file]);
+
+  for (const entry of [shared, attachment]) {
+    assert.equal(entry.name, stem.slice(0, 176) + ".txt");
+    assert.equal(entry.mimeType, "text/plain");
+  }
+});
+
 test("upload open failure preserves an existing destination file", async (t) => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-"));
   t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));

@@ -9,6 +9,7 @@ export const MAX_APP_UPLOAD_BYTES = 40 * 1024 * 1024;
 const MAX_LISTED_FILES = 50;
 const MAX_DIRECTORY_ENTRIES = 1_000;
 const MAX_MOVED_ENTRIES = 100;
+const MAX_ENTRY_NAME_LENGTH = 180;
 const MAX_SCANNED_FILES = 2_000;
 const MAX_SCAN_DEPTH = 12;
 const FILE_REFERENCE_PATTERN = /^(workspace|thread):(.+)$/;
@@ -549,7 +550,7 @@ function normalizeEntryName(value) {
     !name
     || name === "."
     || name === ".."
-    || name.length > 180
+    || name.length > MAX_ENTRY_NAME_LENGTH
     || /[/\\\u0000-\u001f\u007f]/.test(name)
   ) {
     throw new AppWorkspaceError("invalid_input", "Enter a valid file or folder name.");
@@ -639,9 +640,12 @@ function sanitizeFileName(value) {
     .replace(/[/\\]/g, "_")
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .replace(/[^a-zA-Z0-9._ -]/g, "_")
-    .replace(/^[ ._]+/, "")
-    .slice(0, 180);
-  return safe && safe !== "." && safe !== ".." ? safe : `file_${Date.now()}`;
+    .replace(/^[ ._]+/, "");
+  if (!safe) return `file_${Date.now()}`;
+  if (safe.length <= MAX_ENTRY_NAME_LENGTH) return safe;
+  const extension = path.extname(safe);
+  if (extension.length >= MAX_ENTRY_NAME_LENGTH) return safe.slice(0, MAX_ENTRY_NAME_LENGTH);
+  return safe.slice(0, MAX_ENTRY_NAME_LENGTH - extension.length) + extension;
 }
 
 function buildDatePath(date) {
