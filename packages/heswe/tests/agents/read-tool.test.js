@@ -94,6 +94,16 @@ describe("readTool", () => {
     ok(result.content.includes("Hello world"));
   });
 
+  it("slices PDF text using the line breaks reported by the document", async () => {
+    const tool = createToolReadDocument({ baseDir: tempDir });
+    const pdf = new URL("../fixtures/three-lines.pdf", import.meta.url).href;
+    const result = await tool.handler({ path: pdf, start: 2, limit: 1 });
+
+    strictEqual(result.type, "pdf");
+    strictEqual(result.totalLines, 4);
+    strictEqual(result.content, "Second line");
+  });
+
   it("reads spreadsheet rows and computes formulas", async () => {
     const workbook = new ExcelJS.Workbook();
     const summary = workbook.addWorksheet("Summary");

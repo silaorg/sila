@@ -398,8 +398,12 @@ async function extractPdfText(bytes) {
     const page = await document.getPage(pageIndex);
     const textContent = await page.getTextContent();
     const pageText = textContent.items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ")
+      .map((item) => {
+        if (!("str" in item)) return "";
+        return item.str + (item.hasEOL ? "\n" : " ");
+      })
+      .join("")
+      .replace(/[ \t]+\n/g, "\n")
       .trim();
     parts.push(`# Page ${pageIndex}\n${pageText}`);
   }
