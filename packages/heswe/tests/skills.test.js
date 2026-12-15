@@ -147,3 +147,24 @@ test("loadSkillIndex merges built-in and workspace skills, with workspace overri
     },
   ]);
 });
+
+test("skill catalogs retain folded and literal YAML descriptions", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-block-skills-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const dir = path.join(workspace, "skills", "report");
+  await fs.mkdir(dir, { recursive: true });
+
+  for (const [indicator, expected] of [
+    [">- # one paragraph", "Review invoices and receipts."],
+    ["|2-", "Review invoices\nand receipts."],
+  ]) {
+    await fs.writeFile(path.join(dir, "SKILL.md"), [
+      "---", "name: report", `description: ${indicator}`, "  Review invoices", "  and receipts.",
+      "license: MIT", "---", "# Report",
+    ].join("\r\n"));
+    const skills = await loadSkillIndex(workspace, { builtinSkillsPath: path.join(workspace, "empty") });
+    assert.equal(skills.length, 1);
+    assert.equal(skills[0].description, expected);
+    assert.ok(appendSkillCatalogInstructions("Base", skills).includes(`- report: ${expected} (file:`));
+  }
+});

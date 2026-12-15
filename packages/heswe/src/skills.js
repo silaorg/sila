@@ -1,11 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
 
 const SKILLS_DIR_NAME = "skills";
 const SKILL_FILE_NAME = "SKILL.md";
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const YAML_BLOCK_HEADER = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:[ \t]+#.*)?$/;
 const BUILTIN_SKILLS_DIR_PATH = fileURLToPath(new URL("../builtin-skills", import.meta.url));
 
 /**
@@ -120,26 +122,21 @@ function readFrontmatter(content) {
     return null;
   }
 
-  const lines = match[1].split(/\r?\n/);
+  // Keep indented block content with the top-level field that owns it.
+  const fields = match[1].split(/\r?\n(?=\S)/);
   /** @type {Map<string, string>} */
   const result = new Map();
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue;
-    }
-    if (/^\s/.test(line)) {
-      continue;
-    }
-
-    const fieldMatch = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (!fieldMatch) {
-      continue;
-    }
+  for (const field of fields) {
+    const fieldMatch = field.match(/^([A-Za-z0-9_-]+):[ \t]*(.*)/);
+    if (!fieldMatch) continue;
 
     const [, key, rawValue] = fieldMatch;
-    result.set(key, parseYamlScalar(rawValue));
+    if (key === "description" && YAML_BLOCK_HEADER.test(rawValue.trim())) {
+      result.set(key, parseYaml(field, { prettyErrors: false }).description);
+    } else {
+      result.set(key, parseYamlScalar(rawValue));
+    }
   }
 
   return result;
