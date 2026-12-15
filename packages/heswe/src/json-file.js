@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+export function parseJsonFileText(text) {
+  return JSON.parse(text.replace(/^\uFEFF/, ""));
+}
+
 /**
  * Replaces a JSON file atomically so a crash cannot leave a half-written file.
  *

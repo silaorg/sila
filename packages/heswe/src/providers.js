@@ -3,6 +3,7 @@ import path from "node:path";
 import { Lang } from "aiwrapper";
 import { z } from "zod";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
+import { parseJsonFileText } from "./json-file.js";
 import { createMockLanguageProvider } from "./mock-language-provider.js";
 import {
   ENV_VALUE_PATTERN,
@@ -468,7 +469,7 @@ async function readJsonFileOrNull(filePath) {
   }
 
   try {
-    return JSON.parse(raw);
+    return parseJsonFileText(raw);
   } catch {
     throw new ProviderConfigError(`Invalid JSON in ${filePath}.`);
   }

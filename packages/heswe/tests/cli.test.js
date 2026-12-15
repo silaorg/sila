@@ -44,6 +44,31 @@ test("concurrent workspace creators cannot mix their channel configurations", as
   assert.deepEqual(await fs.readdir(path.join(workspacePath, "channels")), [created[0].value.channel]);
 });
 
+test("run accepts a leading UTF-8 byte order mark in workspace configuration files", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = path.join(root, "marked-config");
+  await createWorkspace({ path: workspace });
+  const agentFile = path.join(workspace, "agents", "default", "config.json");
+  await fs.writeFile(agentFile, JSON.stringify({ provider: "mock", model: "mock-cycle" }));
+  const configs = [
+    "config.json",
+    "agents/default/config.json",
+    "providers/openai/config.json",
+    "channels/telegram/config.json",
+  ];
+  for (const relativePath of configs) {
+    const file = path.join(workspace, relativePath);
+    const content = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, "\uFEFF" + content);
+  }
+
+  const result = await runCli(["run", workspace]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Default agent language model: mock\/mock-cycle/);
+  assert.match(result.stdout, /Loaded 1 channel/);
+});
+
 test("create then run workspace succeeds", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-test-"));
   const workspaceDir = path.join(tempRoot, "good-workspace");

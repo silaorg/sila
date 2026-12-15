@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
+import { parseJsonFileText } from "./json-file.js";
 import { SlackChannel } from "./channels/slack-channel.js";
 import { TelegramChannel } from "./channels/telegram-channel.js";
 import { CONFIG_FILE_NAME, readConfig } from "./config.js";
@@ -141,7 +142,7 @@ async function readJsonFileOrNull(filePath) {
   }
 
   try {
-    return JSON.parse(raw);
+    return parseJsonFileText(raw);
   } catch {
     throw new Error(`Invalid JSON in ${filePath}`);
   }

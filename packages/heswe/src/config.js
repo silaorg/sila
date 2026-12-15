@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { parseJsonFileText } from "./json-file.js";
 
 export const CONFIG_FILE_NAME = "config.json";
 
@@ -46,7 +47,7 @@ export async function readConfig(workspaceDir) {
 
   let parsed;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonFileText(raw);
   } catch {
     throw new WorkspaceConfigError(`Invalid JSON in ${configPath}`);
   }
