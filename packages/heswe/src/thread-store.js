@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { LangMessage } from "aiwrapper";
@@ -69,11 +68,35 @@ async function appendEvents(threadDir, events) {
   const filePath = path.join(threadDir, THREAD_MESSAGES_FILE_NAME);
   const payload = `${events.map((event) => JSON.stringify(event)).join("\n")}\n`;
   try {
-    await fs.appendFile(filePath, payload, { flag: constants.O_WRONLY | constants.O_APPEND });
+    await completeFinalRecord(filePath);
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    await migrateLegacyHistory(threadDir, filePath);
-    await fs.appendFile(filePath, payload, "utf8");
+    if (error.code === "ENOENT") {
+      await migrateLegacyHistory(threadDir, filePath);
+    } else if (error.code !== "EACCES") {
+      throw error;
+    }
+    // A write-only history can still receive events, although its boundary cannot be inspected.
+  }
+  await fs.appendFile(filePath, payload, "utf8");
+}
+
+async function completeFinalRecord(filePath) {
+  const file = await fs.open(filePath, "r+");
+  try {
+    const { size } = await file.stat();
+    if (size === 0) return;
+    const last = Buffer.alloc(1);
+    await file.read(last, 0, 1, size - 1);
+    if (last[0] === 0x0a) return;
+
+    // A complete final JSON record can omit its newline. An incomplete write cannot be repaired this way.
+    const snapshot = await file.readFile();
+    if (!snapshot.length || snapshot.at(-1) === 0x0a) return;
+    parseThreadEvents(snapshot.toString("utf8"), filePath, THREAD_MESSAGES_FILE_NAME);
+    // Concurrent writers that saw this same boundary each write the same byte at the same offset.
+    await file.write("\n", snapshot.length);
+  } finally {
+    await file.close();
   }
 }
 

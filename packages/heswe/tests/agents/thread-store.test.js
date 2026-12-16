@@ -145,6 +145,25 @@ describe("ThreadStore", () => {
     deepEqual(loaded.map((message) => message.text), ["old snapshot", "new event"]);
   });
 
+  it("separates an unterminated final record from concurrent appends", async (t) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
+    t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const store = new ThreadStore();
+    const history = path.join(threadDir, "messages.jsonl");
+    await store.appendMessages(threadDir, [new LangMessage("user", "café")]);
+    const original = (await fs.readFile(history, "utf8")).trimEnd();
+    await fs.writeFile(history, original);
+
+    await Promise.all(["one", "two"].map((text) =>
+      store.appendMessages(threadDir, [new LangMessage("assistant", text)]),
+    ));
+
+    const raw = await fs.readFile(history, "utf8");
+    equal(raw.startsWith(original + "\n"), true);
+    equal(raw.trimEnd().split("\n").map((line) => JSON.parse(line)).length, 3);
+    deepEqual((await store.loadMessages(threadDir)).map((message) => message.text).sort(), ["café", "one", "two"]);
+  });
+
   it("does not lose concurrent appends", async () => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
     const store = new ThreadStore();
