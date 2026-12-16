@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
@@ -91,14 +92,20 @@ async function handleTextEdit(fullPath, inputPath, operation, content, search, r
       return { status: "failed", output: "operation=replace requires non-empty search text." };
     }
 
-    const existing = fs.existsSync(fullPath) ? await fs.promises.readFile(fullPath, "utf8") : "";
+    const bytes = fs.existsSync(fullPath) ? await fs.promises.readFile(fullPath) : Buffer.alloc(0);
+    if (!isUtf8(bytes)) {
+      return { status: "failed", output: `Cannot replace text in ${inputPath}: the file is not valid UTF-8.` };
+    }
+    const existing = bytes.toString("utf8");
     const index = existing.indexOf(search);
     if (index === -1) {
       return { status: "failed", output: `Search text not found in ${inputPath}` };
     }
 
-    const updated = `${existing.slice(0, index)}${replace}${existing.slice(index + search.length)}`;
-    await fs.promises.writeFile(fullPath, updated, "utf8");
+    if (replace !== search) {
+      const updated = `${existing.slice(0, index)}${replace}${existing.slice(index + search.length)}`;
+      await fs.promises.writeFile(fullPath, updated, "utf8");
+    }
     return { status: "completed", output: `Replaced text in ${inputPath}` };
   }
 

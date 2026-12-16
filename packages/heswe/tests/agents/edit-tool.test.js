@@ -58,6 +58,19 @@ describe("editTool", () => {
     strictEqual(content, "A\nBee\nC");
   });
 
+  it("leaves a file with invalid UTF-8 intact when replacing text", async () => {
+    const tool = createToolEditDocument({ baseDir: tempDir });
+    const file = path.join(tempDir, "legacy.txt");
+    const original = Buffer.from("café: Draft", "latin1");
+    await fs.promises.writeFile(file, original);
+
+    const result = await tool.handler({ path: file, operation: "replace", search: "Draft", replace: "Final" });
+
+    strictEqual(result.status, "failed");
+    ok(result.output.includes("UTF-8"));
+    ok((await fs.promises.readFile(file)).equals(original));
+  });
+
   it("fails replace when search text is missing", async () => {
     const tool = createToolEditDocument({ baseDir: tempDir });
     await fs.promises.writeFile(path.join(tempDir, "missing.txt"), "Alpha", "utf8");
