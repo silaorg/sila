@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+const MAX_FILE_NAME_BYTES = 255;
+
 export async function createChannelFilePath({ threadDir, originalName, createdAt }) {
   const datePath = path.join(
     String(createdAt.getFullYear()),
@@ -23,7 +25,11 @@ async function buildUniqueFilePath(directory, fileName) {
   let index = 0;
   while (true) {
     const suffix = index === 0 ? "" : `_${index}`;
-    const candidatePath = path.join(directory, `${baseName}${suffix}${parsed.ext}`);
+    // Sanitized names are ASCII, so each character costs one byte.
+    const available = MAX_FILE_NAME_BYTES - suffix.length;
+    const extension = parsed.ext.slice(0, available - 1);
+    const stem = baseName.slice(0, available - extension.length);
+    const candidatePath = path.join(directory, `${stem}${suffix}${extension}`);
     try {
       await fs.access(candidatePath);
       index += 1;

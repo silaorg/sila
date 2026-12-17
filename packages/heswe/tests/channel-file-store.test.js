@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { createChannelFilePath } from "../src/channels/channel-file-store.js";
 import { storeSlackFile } from "../src/channels/slack/slack-file-store.js";
 import { storeTelegramFile } from "../src/channels/telegram/telegram-file-store.js";
 
@@ -46,3 +47,18 @@ for (const channel of ["slack", "telegram"]) {
     assert.equal(await fs.readFile(second, "utf8"), "attachment");
   });
 }
+
+test("channel filenames leave room for collision suffixes and the extension", async (t) => {
+  const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-attachments-"));
+  t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+  const originalName = "a".repeat(251) + ".txt";
+  const input = { threadDir, originalName, createdAt: new Date(2026, 11, 17) };
+  const first = await createChannelFilePath(input);
+  assert.equal(path.basename(first), originalName);
+  await fs.writeFile(first, "first", { flag: "wx" });
+
+  const second = await createChannelFilePath(input);
+  assert.equal(path.basename(second), "a".repeat(249) + "_1.txt");
+  await fs.writeFile(second, "second", { flag: "wx" });
+  assert.equal(await fs.readFile(first, "utf8"), "first");
+});
