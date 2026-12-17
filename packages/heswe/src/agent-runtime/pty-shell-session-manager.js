@@ -62,19 +62,9 @@ function truncateByBytes(text, maxBytes) {
     return { text, truncated: false };
   }
 
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    const slice = text.slice(0, mid);
-    if (Buffer.byteLength(slice, "utf8") <= maxBytes) {
-      low = mid;
-    } else {
-      high = mid - 1;
-    }
-  }
-
-  return { text: text.slice(0, low), truncated: true };
+  // encodeInto stops before a character whose complete UTF-8 encoding would exceed the limit.
+  const { read } = new TextEncoder().encodeInto(text, new Uint8Array(maxBytes));
+  return { text: text.slice(0, read), truncated: true };
 }
 
 function getShell() {

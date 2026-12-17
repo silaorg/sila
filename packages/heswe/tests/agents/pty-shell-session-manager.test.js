@@ -36,6 +36,31 @@ describe("ptyShellSessionManager helpers", () => {
     strictEqual(manager.maxOutputBytes > 0, true);
   });
 
+  it("returns complete characters when terminal output reaches its UTF-8 byte limit", async (t) => {
+    const manager = new PTYShellSessionManager({ maxOutputBytes: 4 });
+    const session = {
+      sessionId: "thread",
+      cwd: "/fixture",
+      command: { phase: "idle" },
+      pty: { write() {}, kill() {} },
+    };
+    manager.sessions.set(session.sessionId, session);
+    t.after(() => manager.stopAll());
+
+    for (const [output, expected, truncated] of [
+      ["A🦉B", "A", true],
+      ["🦉B", "🦉", true],
+      ["🦉", "🦉", false],
+    ]) {
+      const pending = manager.execute(session.sessionId, "show output");
+      const { startToken, endToken } = session.command;
+      manager.onPtyData(session, `${startToken}\n${output}\n${endToken}:0:/fixture\n`);
+      const result = await pending;
+      strictEqual(result.stdout, expected);
+      strictEqual(result.truncated, truncated);
+    }
+  });
+
   it("returns to idle when the terminal rejects a command write", async (t) => {
     const manager = new PTYShellSessionManager();
     const session = {
