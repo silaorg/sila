@@ -178,9 +178,11 @@ async function handleExcelEdit(
 
   if (operation === "write") {
     const rows = parseSpreadsheetPayload(content);
-    const name = worksheet.name;
+    const { name, orderNo, state } = worksheet;
     workbook.removeWorksheet(worksheet.id);
-    worksheet = workbook.addWorksheet(name);
+    worksheet = workbook.addWorksheet(name, { state });
+    // ExcelJS appends new sheets. Keep the tab in its original position.
+    worksheet.orderNo = orderNo;
     worksheet.addRows(rows);
     await saveWorkbook(workbook, fullPath, extension);
     return withWarning({ status: "completed", output: `Wrote spreadsheet ${inputPath}` }, warning);

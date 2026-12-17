@@ -67,6 +67,31 @@ describe("spreadsheetTools", () => {
     strictEqual(summaryRead.data[0].Value, 1);
   });
 
+  it("keeps worksheet order and visibility when replacing a sheet", async () => {
+    const file = "replace-sheet.xlsx";
+    const fullPath = path.join(tempDir, file);
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet("Tasks").addRow(["old"]);
+    workbook.addWorksheet("Private", { state: "veryHidden" }).addRow(["old private"]);
+    workbook.addWorksheet("Summary").addRow(["keep"]);
+    await workbook.xlsx.writeFile(fullPath);
+
+    const edit = createToolEditDocument({ baseDir: tempDir });
+    const replace = (content, sheet) => edit.handler({ path: file, operation: "write", content, sheet });
+    strictEqual((await replace('[["new"]]')).status, "completed");
+    strictEqual((await replace('[["new private"]]', "Private")).status, "completed");
+    strictEqual((await edit.handler({ path: file, operation: "append_row", content: '["next"]' })).status, "completed");
+
+    const reopened = new ExcelJS.Workbook();
+    await reopened.xlsx.readFile(fullPath);
+    deepStrictEqual(reopened.worksheets.map((sheet) => sheet.name), ["Tasks", "Private", "Summary"]);
+    strictEqual(reopened.getWorksheet("Tasks").getCell("A1").value, "new");
+    strictEqual(reopened.getWorksheet("Tasks").getCell("A2").value, "next");
+    strictEqual(reopened.getWorksheet("Private").state, "veryHidden");
+    strictEqual(reopened.getWorksheet("Private").getCell("A1").value, "new private");
+    strictEqual(reopened.getWorksheet("Summary").getCell("A1").value, "keep");
+  });
+
   it("uses displayed header labels when returning rows as objects", async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Report");
