@@ -12,48 +12,42 @@ export function stripCodeFence(raw) {
   return withoutFirstLine.trim();
 }
 
-export function parseSearchReplaceBlocks(patch) {
-  const blocks = [];
-  const regex =
-    /^<<<<<<< SEARCH\r?\n([\s\S]*?)^=======\r?\n([\s\S]*?)^>>>>>>> REPLACE\r?$/gm;
-
-  let match;
-  while ((match = regex.exec(patch)) !== null) {
-    blocks.push({
-      search: match[1].replace(/\r?\n$/, ""),
-      replace: match[2].replace(/\r?\n$/, ""),
-    });
-  }
-
-  if (blocks.length === 0) {
-    throw new Error("No SEARCH/REPLACE blocks found in patch");
-  }
-
-  return blocks;
-}
-
 export function parseFilePatches(rawPatch) {
-  const cleaned = stripCodeFence(rawPatch);
-  const fileBlockRegex =
-    /^([^\n`][^\n]*)\n\s*(?:```[^\n]*\n)?(<<<<<<< SEARCH[\s\S]*?>>>>>>> REPLACE)(?:\n```)?/gm;
-
+  const lines = stripCodeFence(rawPatch).split("\n");
   const grouped = new Map();
-  let match;
+  let filePath = "";
+  let index = 0;
 
-  while ((match = fileBlockRegex.exec(cleaned)) !== null) {
-    const filePath = match[1].trim();
-    const blockText = match[2];
+  function readUntil(delimiter) {
+    const start = index;
+    while (index < lines.length && lines[index].replace(/\r$/, "") !== delimiter) {
+      index++;
+    }
+    if (index === lines.length) {
+      throw new Error(`Incomplete patch for ${filePath}: missing ${delimiter}`);
+    }
+    const content = lines.slice(start, index).join("\n").replace(/\r$/, "");
+    index++;
+    return content;
+  }
 
-    if (!filePath) continue;
+  while (index < lines.length) {
+    const line = lines[index++].trim();
+    if (!line || line.startsWith("```")) continue;
+    if (line !== "<<<<<<< SEARCH") {
+      filePath = line;
+      continue;
+    }
+    if (!filePath) throw new Error("Missing file path before SEARCH block.");
 
-    const blocks = parseSearchReplaceBlocks(blockText);
-    const existing = grouped.get(filePath) ?? [];
-    grouped.set(filePath, [...existing, ...blocks]);
+    const search = readUntil("=======");
+    const replace = readUntil(">>>>>>> REPLACE");
+    if (!grouped.has(filePath)) grouped.set(filePath, []);
+    grouped.get(filePath).push({ search, replace });
   }
 
   if (grouped.size === 0) {
     throw new Error("No file paths found in patch. Format must be: path + SEARCH/REPLACE blocks.");
   }
-
-  return Array.from(grouped.entries()).map(([filePath, blocks]) => ({ path: filePath, blocks }));
+  return Array.from(grouped, ([path, blocks]) => ({ path, blocks }));
 }

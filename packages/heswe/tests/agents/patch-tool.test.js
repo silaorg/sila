@@ -86,6 +86,25 @@ Hi
     ok(result.output.includes("SEARCH block not found"));
   });
 
+  it("applies consecutive blocks to the same file and rejects an unfinished final block", async () => {
+    const tool = createToolSearchReplacePatch({ baseDir: tempDir });
+    const target = path.join(tempDir, "consecutive.txt");
+    const patch = [
+      "consecutive.txt", "<<<<<<< SEARCH", "old", "=======", "draft", ">>>>>>> REPLACE",
+      "<<<<<<< SEARCH", "draft", "=======", "final", ">>>>>>> REPLACE",
+    ].join("\n");
+    await fs.promises.writeFile(target, "old", "utf8");
+
+    const incomplete = await tool.handler({ patch: patch.slice(0, patch.lastIndexOf(">>>>>>> REPLACE")) });
+    strictEqual(incomplete.status, "failed");
+    strictEqual(await fs.promises.readFile(target, "utf8"), "old");
+
+    const complete = await tool.handler({ patch });
+    strictEqual(complete.status, "completed");
+    ok(complete.output.includes("2 changes"));
+    strictEqual(await fs.promises.readFile(target, "utf8"), "final");
+  });
+
   it("handles multiple files in one patch", async () => {
     const tool = createToolSearchReplacePatch({ baseDir: tempDir });
     const result = await tool.handler({
