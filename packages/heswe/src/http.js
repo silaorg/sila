@@ -90,28 +90,29 @@ export async function downloadRemoteFile(input, destinationPath, options = {}) {
 
   const reader = response.body.getReader();
   let file;
-  let completed = false;
   try {
     file = await fs.open(destinationPath, "wx");
     let byteLength = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      byteLength += value.byteLength;
-      if (byteLength > maxBytes) {
-        throw responseTooLargeError(maxBytes);
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        byteLength += value.byteLength;
+        if (byteLength > maxBytes) {
+          throw responseTooLargeError(maxBytes);
+        }
+        await writeAll(file, value);
       }
-      await writeAll(file, value);
+    } finally {
+      await file.close();
     }
-    completed = true;
     return { byteLength };
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (file) await fs.rm(destinationPath, { force: true }).catch(() => {});
+    throw error;
   } finally {
-    if (!completed) await reader.cancel().catch(() => {});
     reader.releaseLock();
-    await file?.close();
-    if (file && !completed) {
-      await fs.rm(destinationPath, { force: true }).catch(() => {});
-    }
   }
 }
 

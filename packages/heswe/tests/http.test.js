@@ -95,3 +95,25 @@ test("downloadRemoteFile cancels the response when the destination already exist
   assert.equal(cancel.mock.callCount(), 1);
   assert.equal(await fs.readFile(destination, "utf8"), "original");
 });
+
+test("a failed file close removes the download and allows retry at the same path", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-download-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const destination = path.join(directory, "attachment.txt");
+  const open = fs.open;
+  t.mock.method(fs, "open", async (...args) => {
+    const file = await open(...args);
+    const close = file.close.bind(file);
+    t.mock.method(file, "close", async () => {
+      await close();
+      throw new Error("simulated close failure");
+    });
+    return file;
+  }, { times: 1 });
+
+  await assert.rejects(downloadRemoteFile(`${baseUrl}/download`, destination), /simulated close failure/);
+  await assert.rejects(fs.access(destination), { code: "ENOENT" });
+
+  await downloadRemoteFile(`${baseUrl}/download`, destination);
+  assert.equal(await fs.readFile(destination, "utf8"), "downloaded");
+});
