@@ -135,6 +135,26 @@ describe("spreadsheetTools", () => {
     deepStrictEqual(sparse.data, [{ col_1_3: 30, col_1: "later" }]);
   });
 
+  it("keeps typed workbook text literal when evaluating formulas", async () => {
+    const file = "typed-text.xlsx";
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet("Report").addRow([
+      "=1+2", "0012", "'quoted", { richText: [{ text: "TRUE" }] },
+      { text: "=4+5", hyperlink: "https://example.test" },
+      { formula: "LEN(B1)" }, { formula: "ISTEXT(A1)" }, { formula: "1+2" },
+    ]);
+    await workbook.xlsx.writeFile(path.join(tempDir, file));
+
+    const read = createToolReadDocument({ baseDir: tempDir });
+    const result = await read.handler({ path: file, valueMode: "compute" });
+    deepStrictEqual(result.data, [["=1+2", "0012", "'quoted", "TRUE", "=4+5", 4, true, 3]]);
+
+    const csv = "untyped-text.csv";
+    await fs.promises.writeFile(path.join(tempDir, csv), "=1+2,4");
+    const csvResult = await read.handler({ path: csv, valueMode: "compute" });
+    deepStrictEqual(csvResult.data, [[3, 4]]);
+  });
+
   it("auto-detects headers and handles result/compute value modes", async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Report");

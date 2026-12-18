@@ -174,33 +174,20 @@ function buildHeaders(worksheet, headerRowIndex) {
   return headers;
 }
 
-function toHyperFormulaCellValue(value) {
+function toHyperFormulaCellValue(value, preserveText) {
   if (value == null) return null;
-  if (typeof value === "object") {
-    if ("formula" in value && typeof value.formula === "string") {
-      return `=${value.formula}`;
-    }
-    if ("result" in value) {
-      return value.result;
-    }
-    if ("richText" in value && Array.isArray(value.richText)) {
-      return value.richText.map((part) => String(part?.text || "")).join("");
-    }
-    if ("text" in value && typeof value.text === "string") {
-      return value.text;
-    }
-    if ("hyperlink" in value) {
-      return value.text || value.hyperlink;
-    }
-    return String(value);
+  if (typeof value.formula === "string") return `=${value.formula}`;
+
+  const displayed = toDisplayCellValue(value);
+  if (preserveText && typeof displayed === "string") {
+    // HyperFormula treats a leading apostrophe as a literal-text marker.
+    return `'${displayed}`;
   }
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-  return value;
+  if (displayed === value && typeof value === "object") return String(value);
+  return displayed;
 }
 
-async function createHyperFormulaInstance(worksheet) {
+async function createHyperFormulaInstance(worksheet, preserveText) {
   const { HyperFormula } = await import("hyperformula");
   const sheetData = [];
   worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
@@ -208,7 +195,7 @@ async function createHyperFormulaInstance(worksheet) {
     const columnCount = Math.max(row.cellCount, row.actualCellCount);
     for (let columnIndex = 1; columnIndex <= columnCount; columnIndex += 1) {
       const cell = row.getCell(columnIndex);
-      rowData[columnIndex - 1] = toHyperFormulaCellValue(cell.value);
+      rowData[columnIndex - 1] = toHyperFormulaCellValue(cell.value, preserveText);
     }
     sheetData[rowNumber - 1] = rowData;
   });
@@ -326,7 +313,7 @@ async function readSpreadsheet(fullPath, args) {
   let effectiveValueMode = valueMode;
   if (valueMode === "compute") {
     try {
-      hfInstance = await createHyperFormulaInstance(worksheet);
+      hfInstance = await createHyperFormulaInstance(worksheet, ext !== ".csv");
     } catch {
       effectiveValueMode = "result";
     }
