@@ -450,7 +450,7 @@ ${historyText}
 
   try {
     const decision = await lang.askForObject(decisionPrompt, decisionSchema);
-    return Boolean(decision?.object?.respond);
+    return decision?.object?.respond !== false;
   } catch (error) {
     console.error("Failed to run respond/no-respond decision; defaulting to respond:", error);
     return true;

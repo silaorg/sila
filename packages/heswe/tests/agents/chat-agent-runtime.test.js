@@ -320,6 +320,20 @@ describe("processThreadMessage", () => {
     ]);
   });
 
+  it("replies when the channel classifier omits its decision", async (t) => {
+    const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-agent-"));
+    t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+    const result = await processThreadMessage({
+      threadDir,
+      threadId: "missing-decision",
+      instructions: "Be helpful.",
+      lang: Lang.mockOpenAI({ mockResponseObject: {}, mockResponseText: "Here is the answer." }),
+      ptyManager: createPtyStub(),
+    }, { userId: "user-1", text: "Can you help?" });
+
+    deepEqual(result, { responded: true, answer: "Here is the answer." });
+  });
+
   it("can always respond without running the channel response gate", async () => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-agent-"));
     const lang = Lang.mockOpenAI({ mockResponseText: "always replies" });
