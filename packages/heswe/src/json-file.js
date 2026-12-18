@@ -19,8 +19,16 @@ export async function writeJsonFile(filePath, value) {
   );
   const payload = `${JSON.stringify(value, null, 2)}\n`;
 
+  // Bound the replacement's access by both the existing file and the process umask.
+  let mode = 0o666;
   try {
-    await fs.writeFile(temporaryPath, payload, { encoding: "utf8", flag: "wx" });
+    mode &= (await fs.stat(filePath)).mode;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  try {
+    await fs.writeFile(temporaryPath, payload, { encoding: "utf8", flag: "wx", mode });
     await fs.rename(temporaryPath, filePath);
   } catch (error) {
     await fs.rm(temporaryPath, { force: true }).catch(() => {});

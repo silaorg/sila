@@ -95,6 +95,20 @@ test("saveThreadState writes JSON state file", async () => {
   assert.deepEqual(parsed, { responded: true, userId: "u1" });
 });
 
+test("saveThreadState keeps restrictive permissions when replacing private state", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-state-mode-"));
+  t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+  const statePath = path.join(threadDir, "state.json");
+  await fs.writeFile(statePath, "{}", { mode: 0o600 });
+
+  await saveThreadState(threadDir, { responded: true });
+
+  assert.equal((await fs.stat(statePath)).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(await fs.readFile(statePath, "utf8")), { responded: true });
+});
+
 test("loadChannelInstructions appends runtime path anchors", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-channel-utils-"));
   const workspacePath = path.join(tempRoot, "workspace");
