@@ -95,7 +95,7 @@ test("a factory rejection without a reason leaves other tools available", async 
   assert.match(warn.mock.calls[0].arguments[0], /Skipping tool package .*broken/);
 });
 
-test("loadWorkspaceTools reloads tool modules after edits", async () => {
+test("loadWorkspaceTools reloads a replaced entry with the same size and modification time", async () => {
   const workspacePath = await createWorkspaceWithTools();
   const toolDirPath = path.join(workspacePath, "tools", "dynamic-tool");
   await fs.mkdir(toolDirPath, { recursive: true });
@@ -110,15 +110,26 @@ test("loadWorkspaceTools reloads tool modules after edits", async () => {
     "utf8",
   );
 
+  const entryPath = path.join(toolDirPath, "index.js");
+  const timestamp = new Date("2025-01-01T12:00:00Z");
   await writeDynamicToolEntry(toolDirPath, "first version");
+  await fs.utimes(entryPath, timestamp, timestamp);
   const firstLoad = await loadWorkspaceTools(workspacePath);
 
-  await waitForMtimeTick();
-  await writeDynamicToolEntry(toolDirPath, "second version");
+  const staging = path.join(toolDirPath, "staging");
+  await fs.mkdir(staging);
+  await writeDynamicToolEntry(staging, "final version");
+  const replacement = path.join(staging, "index.js");
+  await fs.utimes(replacement, timestamp, timestamp);
+  await fs.rename(replacement, entryPath);
   const secondLoad = await loadWorkspaceTools(workspacePath);
 
   assert.equal(firstLoad[0].description, "first version");
-  assert.equal(secondLoad[0].description, "second version");
+  assert.equal(secondLoad[0].description, "final version");
+
+  await writeDynamicToolEntry(toolDirPath, "edited in place");
+  const edited = await loadWorkspaceTools(workspacePath);
+  assert.equal(edited[0].description, "edited in place");
 });
 
 async function createWorkspaceWithTools() {
@@ -174,8 +185,4 @@ async function writeDynamicToolEntry(toolDirPath, description) {
     ].join("\n"),
     "utf8",
   );
-}
-
-async function waitForMtimeTick() {
-  await new Promise((resolve) => setTimeout(resolve, 20));
 }

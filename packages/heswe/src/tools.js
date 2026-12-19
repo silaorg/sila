@@ -86,13 +86,13 @@ async function loadToolPackage(packageDirPath, packageFilePath, context) {
   const packageJson = await readJsonFile(packageFilePath);
   const entryRelativePath = resolveEntryRelativePath(packageJson);
   const entryFilePath = path.resolve(packageDirPath, entryRelativePath);
-  const entryStat = await fs.stat(entryFilePath);
+  const entryStat = await fs.stat(entryFilePath, { bigint: true });
   if (!entryStat.isFile()) {
     throw new Error(`entry is not a file: ${entryFilePath}`);
   }
 
-  const packageStat = await fs.stat(packageFilePath);
-  const moduleUrl = createVersionedModuleUrl(entryFilePath, packageStat.mtimeMs, entryStat.mtimeMs);
+  const packageStat = await fs.stat(packageFilePath, { bigint: true });
+  const moduleUrl = createVersionedModuleUrl(entryFilePath, packageStat, entryStat);
   const imported = await import(moduleUrl);
   const toolFactory = resolveToolFactory(imported);
   const tool = typeof toolFactory === "function"
@@ -181,8 +181,12 @@ async function readJsonFile(filePath) {
   }
 }
 
-function createVersionedModuleUrl(entryFilePath, packageMtimeMs, entryMtimeMs) {
+function createVersionedModuleUrl(entryFilePath, packageStat, entryStat) {
   const url = pathToFileURL(entryFilePath);
-  url.searchParams.set("v", `${Math.trunc(packageMtimeMs)}-${Math.trunc(entryMtimeMs)}`);
+  // Editors and sync tools can replace a file while retaining its modification time.
+  const version = [packageStat, entryStat]
+    .map((stat) => `${stat.ino}-${stat.ctimeNs}-${stat.mtimeNs}`)
+    .join("-");
+  url.searchParams.set("v", version);
   return url.href;
 }
