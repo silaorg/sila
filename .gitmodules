@@ -2,3 +2,6 @@
 	path = vendor/aiwrapper
 	url = https://github.com/mitkury/aiwrapper.git
 	branch = feat/agent-runtime
+[submodule "vendor/airul"]
+	path = vendor/airul
+	url = https://github.com/mitkury/airul.git
