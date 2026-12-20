@@ -1,19 +1,6 @@
 # Git commits
 
-Use imperative mood and use a prefix for the type of change.
-
-Examples:
-
-```text
-feat(auth): add user login
-fix(payment): resolve gateway timeout
-ci: update release workflow
-docs: update README
-deps: aiwrapper to 3.0.1
-dev: add package aliases to the SvelteKit config
-```
-
-## Commit types
+Use a prefix for the type of change, such as `fix(auth): handle an expired session`.
 
 - Product feature: `feat(name): description`
 - Product fix: `fix(name): description`
