@@ -318,20 +318,17 @@ function subscribeToAgentLoopLogs(
   onAssistantLoopMessage,
   onAssistantProgress,
 ) {
-  let pendingAssistantIdx = null;
-  let pendingAssistantMessage = null;
+  let pendingAssistant = null;
   let pendingLoopSends = Promise.resolve();
   let pendingProgressSends = Promise.resolve();
-  let lastProgressSignature = "";
 
   function flushPending() {
-    if (pendingAssistantMessage == null) {
+    if (!pendingAssistant) {
       return;
     }
 
-    const payload = getIntermediateAssistantPayload(pendingAssistantMessage);
-    pendingAssistantIdx = null;
-    pendingAssistantMessage = null;
+    const payload = getIntermediateAssistantPayload(pendingAssistant.message);
+    pendingAssistant = null;
 
     if (!payload?.text) {
       return;
@@ -358,7 +355,7 @@ function subscribeToAgentLoopLogs(
     const streamIdx = Number(event.data?.idx);
     const message = event.data?.msg;
 
-    if (pendingAssistantMessage != null && streamIdx !== pendingAssistantIdx) {
+    if (pendingAssistant && streamIdx !== pendingAssistant.idx) {
       flushPending();
     }
 
@@ -366,24 +363,27 @@ function subscribeToAgentLoopLogs(
       return;
     }
 
-    const progressPayload = getIntermediateAssistantPayload(message);
-    if (
-      progressPayload?.toolNames.length
-      && typeof onAssistantProgress === "function"
-    ) {
-      const signature = `${streamIdx}:${JSON.stringify(progressPayload.tools)}`;
-      if (signature !== lastProgressSignature) {
-        lastProgressSignature = signature;
-        pendingProgressSends = pendingProgressSends
-          .then(() => onAssistantProgress(progressPayload))
-          .catch((error) => {
-            console.error(`[thread ${threadId}] failed to publish assistant progress:`, error);
-          });
-      }
+    pendingAssistant ??= { idx: streamIdx, toolSignature: null };
+    pendingAssistant.message = message;
+
+    if (typeof onAssistantProgress !== "function") {
+      return;
+    }
+    const payload = getIntermediateAssistantPayload(message);
+    if (!payload?.toolNames.length) {
+      return;
     }
 
-    pendingAssistantIdx = streamIdx;
-    pendingAssistantMessage = message;
+    const signature = JSON.stringify(payload.tools);
+    if (signature === pendingAssistant.toolSignature) {
+      return;
+    }
+    pendingAssistant.toolSignature = signature;
+    pendingProgressSends = pendingProgressSends
+      .then(() => onAssistantProgress(payload))
+      .catch((error) => {
+        console.error(`[thread ${threadId}] failed to publish assistant progress:`, error);
+      });
   });
 
   return {
