@@ -560,6 +560,23 @@ for (const operation of ["browseWorkspaceFiles", "listFiles"]) {
   });
 }
 
+test("workspace file operations use the exact path returned by the browser", async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "workspace-paths-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const service = new AppWorkspaceService({ workspacePath });
+  const assets = path.join(workspacePath, "assets");
+  await fs.mkdir(assets);
+  await fs.writeFile(path.join(assets, "notes.txt"), "keep");
+  await fs.writeFile(path.join(assets, " notes.txt"), "selected");
+
+  const entries = await service.browseWorkspaceFiles("user-a");
+  const selected = entries.find((entry) => entry.name === " notes.txt");
+  const file = await service.getWorkspaceFile("user-a", selected.path);
+  assert.equal(await fs.readFile(file.absolutePath, "utf8"), "selected");
+  await service.removeWorkspaceEntry("user-a", selected.path);
+  assert.deepEqual(await fs.readdir(assets), ["notes.txt"]);
+});
+
 test("workspace file browser manages the real assets filesystem safely", async () => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-browser-"));
   await fs.mkdir(path.join(workspacePath, "assets"), { recursive: true });

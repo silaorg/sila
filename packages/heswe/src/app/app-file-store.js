@@ -532,7 +532,7 @@ async function requireAssetsEntry(
 }
 
 function normalizeRelativePath(value, allowRoot = false) {
-  const relativePath = toPosixPath(String(value ?? "").trim());
+  const relativePath = toPosixPath(value ?? "");
   if (!relativePath && allowRoot) return "";
   if (
     !relativePath
