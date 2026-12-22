@@ -577,6 +577,26 @@ test("workspace file operations use the exact path returned by the browser", asy
   assert.deepEqual(await fs.readdir(assets), ["notes.txt"]);
 });
 
+test("a literal backslash in a POSIX filename is not a directory separator", {
+  skip: path.sep === "\\",
+}, async (t) => {
+  const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "workspace-paths-"));
+  t.after(() => fs.rm(workspacePath, { recursive: true, force: true }));
+  const service = new AppWorkspaceService({ workspacePath });
+  const assets = path.join(workspacePath, "assets");
+  await fs.mkdir(path.join(assets, "a"), { recursive: true });
+  await fs.writeFile(path.join(assets, "a", "b.txt"), "keep");
+  await fs.writeFile(path.join(assets, "a\\b.txt"), "selected");
+
+  const entries = await service.browseWorkspaceFiles("user-a");
+  const selected = entries.find((entry) => entry.name === "a\\b.txt");
+  const file = await service.getWorkspaceFile("user-a", selected.path);
+  assert.equal(await fs.readFile(file.absolutePath, "utf8"), "selected");
+  await service.removeWorkspaceEntry("user-a", selected.path);
+  assert.deepEqual(await fs.readdir(assets), ["a"]);
+  assert.equal(await fs.readFile(path.join(assets, "a", "b.txt"), "utf8"), "keep");
+});
+
 test("workspace file browser manages the real assets filesystem safely", async () => {
   const workspacePath = await fs.mkdtemp(path.join(os.tmpdir(), "app-workspace-browser-"));
   await fs.mkdir(path.join(workspacePath, "assets"), { recursive: true });

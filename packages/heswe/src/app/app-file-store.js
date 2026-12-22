@@ -45,7 +45,7 @@ export class AppFileStore {
       });
       scanned += entries.length;
       for (const entry of entries) {
-        const relativePath = toPosixPath(path.relative(root.root, entry.path));
+        const relativePath = toReferencePath(path.relative(root.root, entry.path));
         const displayPath = `${root.referencePrefix}/${relativePath}`;
         if (
           normalizedQuery
@@ -86,7 +86,7 @@ export class AppFileStore {
           sanitizeFileName(file.name),
           file.data,
         );
-        const relativePath = toPosixPath(path.relative(threadDir, targetPath));
+        const relativePath = toReferencePath(path.relative(threadDir, targetPath));
         stored.push({
           ...toPublicFile({
             scope: "thread",
@@ -374,7 +374,7 @@ export class AppFileStore {
         size: stats.size,
       }),
       absolutePath,
-      agentPath: toPosixPath(path.relative(threadDir, absolutePath)),
+      agentPath: toReferencePath(path.relative(threadDir, absolutePath)),
     };
   }
 
@@ -468,7 +468,7 @@ function parseFileReference(value) {
   if (!match) {
     throw invalidFileReference();
   }
-  const relativePath = toPosixPath(match[2]);
+  const relativePath = toReferencePath(match[2]);
   if (
     !relativePath
     || relativePath.startsWith("/")
@@ -681,7 +681,12 @@ function getFileKind(mimeType) {
 }
 
 function toPosixPath(value) {
-  return String(value).split(path.sep).join("/").replaceAll("\\", "/");
+  return String(value).split(path.sep).join("/");
+}
+
+// Chat references accept both separators, even on POSIX.
+function toReferencePath(value) {
+  return String(value).replaceAll("\\", "/");
 }
 
 async function requireCanonicalPathWithin(container, root, filePath) {
