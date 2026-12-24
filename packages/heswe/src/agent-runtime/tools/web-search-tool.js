@@ -88,10 +88,17 @@ export function createToolWebSearch(options = {}) {
         };
       }
 
+      let body;
+      try {
+        body = await readResponseText(response, { maxBytes: MAX_SEARCH_RESPONSE_BYTES });
+      } catch (error) {
+        if (response.ok) {
+          return { status: "failed", error: `Cannot read Exa web search response: ${error.message}` };
+        }
+        // An unreadable error page should not hide the HTTP status.
+      }
+
       if (!response.ok) {
-        const body = await readResponseText(response, {
-          maxBytes: MAX_SEARCH_RESPONSE_BYTES,
-        }).catch(() => "");
         const details = truncateText(body, EXCERPT_LIMIT);
         return {
           status: "failed",
@@ -101,14 +108,9 @@ export function createToolWebSearch(options = {}) {
 
       let parsed;
       try {
-        parsed = JSON.parse(await readResponseText(response, {
-          maxBytes: MAX_SEARCH_RESPONSE_BYTES,
-        }));
-      } catch (error) {
-        return {
-          status: "failed",
-          error: `Exa web search response is not valid JSON: ${error.message}`,
-        };
+        parsed = JSON.parse(body);
+      } catch {
+        return { status: "failed", error: "Exa web search response is not valid JSON." };
       }
 
       if (!Array.isArray(parsed?.results)) {

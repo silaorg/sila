@@ -90,6 +90,29 @@ describe("createToolWebSearch", () => {
     assert.equal(empty.resultCount, 0);
   });
 
+  it("distinguishes unreadable search responses from malformed JSON", async (t) => {
+    const tool = createToolWebSearch({ environment: { EXA_API_KEY: "test" } });
+    const search = () => tool.handler({ query: "example" });
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+      new Response("{}", { headers: { "content-length": "3000000" } }));
+
+    const large = await search();
+    assert.equal(large.status, "failed");
+    assert.match(large.error, /byte limit/);
+    assert.doesNotMatch(large.error, /JSON/);
+
+    fetch.mock.mockImplementation(async () =>
+      new Response(null, { status: 503, headers: { "content-length": "3000000" } }));
+    const unavailable = await search();
+    assert.match(unavailable.error, /HTTP 503/);
+
+    fetch.mock.mockImplementation(async () => new Response("Unexpected page"));
+    const invalid = await search();
+    assert.equal(invalid.status, "failed");
+    assert.match(invalid.error, /not valid JSON/);
+    assert.doesNotMatch(invalid.error, /Unexpected page/);
+  });
+
   it("returns only the requested top results when the provider sends extra matches", async (t) => {
     const matches = [{ title: "First" }, { title: "Second" }];
     t.mock.method(globalThis, "fetch", async () => Response.json({ results: matches }));
