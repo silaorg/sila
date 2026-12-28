@@ -10,32 +10,34 @@ import { formatWorkingMessage } from "./channel-utils.js";
  */
 export function createProgressReply(transport) {
   /** @type {Promise<string | number | null> | null} */
-  let initialMessage = null;
+  let editableMessage = null;
 
-  async function start() {
-    initialMessage ??= transport.send("🤔 Thinking...").catch((error) => {
+  function start() {
+    editableMessage ??= transport.send("🤔 Thinking...").catch((error) => {
       console.warn("Failed to post initial progress message:", error);
       return null;
     });
-    return initialMessage;
+    return editableMessage;
   }
 
-  async function updateOrSend(text, initialPost) {
-    const id = await initialPost;
-    if (id !== null) {
-      await transport.update(id, text);
-    } else {
-      await transport.send(text);
-    }
+  async function updateOrSend(text, message) {
+    const id = await message;
+    if (id === null) return transport.send(text);
+    await transport.update(id, text);
+    return id;
   }
 
   return {
     start,
     async sendWorking(payload) {
-      return updateOrSend(formatWorkingMessage(payload.text), start());
+      const previous = start();
+      const pending = updateOrSend(formatWorkingMessage(payload.text), previous);
+      // Keep the last editable ID if this update fails, but notify the caller.
+      editableMessage = pending.catch(() => previous);
+      await pending;
     },
-    sendFinal(answer) {
-      return updateOrSend(answer, initialMessage);
+    async sendFinal(answer) {
+      await updateOrSend(answer, editableMessage);
     },
   };
 }

@@ -96,3 +96,41 @@ test("a failed initial post still allows a standalone final reply", async () => 
   await Promise.all([starting, finishing]);
   assert.deepEqual(sent, ["🤔 Thinking...", "Done"]);
 });
+
+test("a final answer edits the replacement progress post after the first post fails", async () => {
+  const posted = Promise.withResolvers();
+  const sent = [];
+  const edited = [];
+  const reply = createProgressReply({
+    async send(text) {
+      sent.push(text);
+      if (sent.length === 1) throw new Error("Temporary transport failure");
+      return posted.promise;
+    },
+    async update(id, text) { edited.push([id, text]); },
+  });
+
+  await reply.start();
+  const working = reply.sendWorking({ text: "Looking" });
+  const finishing = reply.sendFinal("Done");
+  posted.resolve(17);
+  await Promise.all([working, finishing]);
+
+  assert.deepEqual(sent, ["🤔 Thinking...", "🔄 Working...\n\nLooking"]);
+  assert.deepEqual(edited, [[17, "Done"]]);
+});
+
+test("a failed progress edit leaves the original message available for the answer", async () => {
+  const edits = [];
+  const reply = createProgressReply({
+    async send() { return "original"; },
+    async update(id, text) {
+      edits.push([id, text]);
+      if (edits.length === 1) throw new Error("Temporary edit failure");
+    },
+  });
+
+  await assert.rejects(reply.sendWorking({ text: "" }), /Temporary edit failure/);
+  await reply.sendFinal("Done");
+  assert.deepEqual(edits, [["original", "🔄 Working..."], ["original", "Done"]]);
+});
