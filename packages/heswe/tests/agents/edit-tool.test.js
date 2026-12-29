@@ -166,6 +166,22 @@ describe("editTool", () => {
     strictEqual(await read(), "New\nData");
   });
 
+  it("preserves CSV identifiers, dates and decimal text across edits", async () => {
+    const tool = createToolEditDocument({ baseDir: tempDir });
+    const csvPath = path.join(tempDir, "orders.csv");
+    const edit = (input) => tool.handler({ path: csvPath, ...input });
+    const original = "ID,Date,Amount,Code\n9007199254740993,2026-01-02,2.50,00123";
+    await fs.promises.writeFile(csvPath, original);
+
+    const append = await edit({ operation: "append_row", content: '["0002","2026-01-03","1.00",""]' });
+    strictEqual(append.status, "completed");
+    strictEqual(await fs.promises.readFile(csvPath, "utf8"), original + "\n0002,2026-01-03,1.00,");
+
+    const update = await edit({ operation: "update_cell", cell: "D3", content: "0007" });
+    strictEqual(update.status, "completed");
+    strictEqual(await fs.promises.readFile(csvPath, "utf8"), original + "\n0002,2026-01-03,1.00,0007");
+  });
+
   it("preserves the original Word file when the requested edit changes no text", async () => {
     const tool = createToolEditDocument({ baseDir: tempDir });
     const wordPath = path.join(tempDir, "formatted.docx");

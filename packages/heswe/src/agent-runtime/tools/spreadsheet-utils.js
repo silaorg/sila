@@ -41,9 +41,9 @@ export function resolveWorksheet(workbook, requestedSheet) {
   return byName || null;
 }
 
-export async function loadWorkbookWithFallback(workbook, fullPath, extension) {
+export async function loadWorkbookWithFallback(workbook, fullPath, extension, csvOptions) {
   if (extension === ".csv") {
-    await workbook.csv.readFile(fullPath);
+    await workbook.csv.readFile(fullPath, csvOptions);
     return {};
   }
 

@@ -168,8 +168,9 @@ async function handleExcelEdit(
   }
 
   const workbook = new ExcelJS.Workbook();
+  // Keep CSV fields as text so edits cannot round IDs or reformat dates in other cells.
   const { warning } = fs.existsSync(fullPath)
-    ? await loadWorkbookWithFallback(workbook, fullPath, extension)
+    ? await loadWorkbookWithFallback(workbook, fullPath, extension, { map: (value) => value })
     : {};
   if (warning && !allowLossySpreadsheetFallback) {
     return lossyFallbackBlockedResult(warning);
@@ -199,7 +200,7 @@ async function handleExcelEdit(
     if (typeof cell !== "string" || cell.trim().length === 0) {
       return { status: "failed", output: "operation=update_cell requires a cell address (example: A1)." };
     }
-    worksheet.getCell(cell).value = parseCellValue(content);
+    worksheet.getCell(cell).value = extension === ".csv" ? content : parseCellValue(content);
     await saveWorkbook(workbook, fullPath, extension);
     return withWarning(
       { status: "completed", output: `Updated cell ${cell} in ${inputPath}` },
