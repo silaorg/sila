@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { ensureFileParent, normalizePath } from "./file-utils.js";
+import { ensureFileParent, normalizePath, readTextForEdit } from "./file-utils.js";
 import { parseFilePatches } from "./patch-utils.js";
 
 function applyBlocksToContent(content, blocks, pathHint) {
@@ -60,7 +60,7 @@ export function createToolSearchReplacePatch(options = {}) {
 
           let content = "";
           if (fs.existsSync(filePath)) {
-            content = await fs.promises.readFile(filePath, "utf8");
+            content = await readTextForEdit(filePath, filePatch.path);
           }
 
           const { updated, info } = applyBlocksToContent(content, filePatch.blocks, filePatch.path);

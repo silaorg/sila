@@ -1,10 +1,9 @@
-import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { Document, Packer, Paragraph, TextRun } from "docx";
-import { ensureFileParent, normalizePath } from "./file-utils.js";
+import { ensureFileParent, normalizePath, readTextForEdit } from "./file-utils.js";
 import {
   getWorkbookWorksheets,
   loadWorkbookWithFallback,
@@ -92,11 +91,7 @@ async function handleTextEdit(fullPath, inputPath, operation, content, search, r
       return { status: "failed", output: "operation=replace requires non-empty search text." };
     }
 
-    const bytes = fs.existsSync(fullPath) ? await fs.promises.readFile(fullPath) : Buffer.alloc(0);
-    if (!isUtf8(bytes)) {
-      return { status: "failed", output: `Cannot replace text in ${inputPath}: the file is not valid UTF-8.` };
-    }
-    const existing = bytes.toString("utf8");
+    const existing = fs.existsSync(fullPath) ? await readTextForEdit(fullPath, inputPath) : "";
     const index = existing.indexOf(search);
     if (index === -1) {
       return { status: "failed", output: `Search text not found in ${inputPath}` };

@@ -18,6 +18,21 @@ describe("patchTool", () => {
     }
   });
 
+  it("leaves invalid UTF-8 untouched even when the target line matches", async () => {
+    const tool = createToolSearchReplacePatch({ baseDir: tempDir });
+    const file = path.join(tempDir, "legacy.txt");
+    const original = Buffer.from("Draft\ncafé\n", "latin1");
+    await fs.promises.writeFile(file, original);
+
+    const result = await tool.handler({
+      patch: "legacy.txt\n<<<<<<< SEARCH\nDraft\n=======\nFinal\n>>>>>>> REPLACE",
+    });
+
+    strictEqual(result.status, "failed");
+    ok(result.output.includes("UTF-8"));
+    ok((await fs.promises.readFile(file)).equals(original));
+  });
+
   it("creates a file when target does not exist", async () => {
     const tool = createToolSearchReplacePatch({ baseDir: tempDir });
     const result = await tool.handler({

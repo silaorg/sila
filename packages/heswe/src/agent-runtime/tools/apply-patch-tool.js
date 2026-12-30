@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { applyDiff_v4a } from "aiwrapper";
-import { ensureFileParent, normalizePath } from "./file-utils.js";
+import { ensureFileParent, normalizePath, readTextForEdit } from "./file-utils.js";
 
 function isValidOperation(operation) {
   if (!operation || typeof operation !== "object") return false;
@@ -56,7 +56,7 @@ export function createToolApplyPatch(options = {}) {
           return { status: "failed", output: `File not found: ${operation.path}` };
         }
 
-        const current = await fs.promises.readFile(fullPath, "utf8");
+        const current = await readTextForEdit(fullPath, operation.path);
         const updated = applyDiff_v4a(current, operation.diff);
         await fs.promises.writeFile(fullPath, updated, "utf8");
         return { status: "completed", output: `Updated ${operation.path}` };

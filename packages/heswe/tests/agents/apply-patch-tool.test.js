@@ -19,6 +19,21 @@ describe("applyPatchTool", () => {
     }
   });
 
+  it("leaves invalid UTF-8 untouched even when the target line matches", async () => {
+    const tool = createToolApplyPatch({ baseDir: tempDir });
+    const file = path.join(tempDir, "legacy.txt");
+    const original = Buffer.from("Draft\ncafé\n", "latin1");
+    await fs.promises.writeFile(file, original);
+
+    const result = await tool.handler({
+      operation: { type: "update_file", path: "legacy.txt", diff: "-Draft\n+Final" },
+    });
+
+    strictEqual(result.status, "failed");
+    ok(result.output.includes("UTF-8"));
+    ok((await fs.promises.readFile(file)).equals(original));
+  });
+
   it("creates a file using create_file operation", async () => {
     const tool = createToolApplyPatch({ baseDir: tempDir });
 
