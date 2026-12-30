@@ -247,6 +247,26 @@ test("provider overflow triggers one compression retry before any response", asy
   equal(run.messages.answer, "Recovered.");
 });
 
+test("overflow can shrink a short history even when fixed instructions dominate the request", async () => {
+  const messages = new LangMessages("Continue the previous task.");
+  messages.instructions = "Keep the workspace unchanged. ".repeat(300);
+  messages.addAssistantMessage("Past context. ".repeat(160));
+  messages.addUserMessage("What remains?");
+  const run = setup({ messages, chat(input) {
+    if (estimateContextTokens(input) > 3_400) throw new Error("context_length_exceeded");
+    return input.addAssistantMessage("Recovered.");
+  } });
+
+  await run.provider.chat(messages);
+
+  equal(run.requests.length, 2);
+  equal(run.checkpoints.length, 1);
+  equal(run.checkpoints[0].throughMessageCount, 2);
+  equal(run.requests[1].instructions, messages.instructions);
+  equal(run.requests[1].at(-1).text, "What remains?");
+  equal(messages.answer, "Recovered.");
+});
+
 test("a second overflow is surfaced, and unrelated errors are never retried", async () => {
   for (const message of ["maximum context length exceeded", "rate limit exceeded"]) {
     const run = setup({ messages: history(4), chat() { throw new Error(message); } });

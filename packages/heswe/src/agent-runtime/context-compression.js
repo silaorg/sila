@@ -85,11 +85,12 @@ export function createCompressedLanguageProvider({ lang, providerId, checkpoint 
     if (room < 0) {
       throw new Error("The latest message, instructions, or tool definitions are too large for the model context. Shorten them or choose a model with a larger context window.");
     }
-    const recentBudget = Math.min(budget.recentTokens, room, force ? Math.floor(before / 4) : Infinity);
     const start = checkpoint?.throughMessageCount ?? 0;
     let cut = start;
     let remaining = messages.slice(start).reduce((sum, message, index) =>
       sum + (start + index === latestUser ? 0 : messageTokens(message)), 0);
+    // On overflow, retain a fraction of the history we can actually shorten.
+    const recentBudget = Math.min(budget.recentTokens, room, force ? Math.floor(remaining / 4) : Infinity);
     // Only cut between complete message groups, never between a tool call and its results.
     while (remaining > recentBudget && cut < messages.length) {
       let end = cut + 1;
