@@ -9,7 +9,6 @@ import {
   WorkspaceConfigError,
   createDefaultConfig,
   getConfigPath,
-  readConfig,
 } from "./config.js";
 import { CreateWorkspaceError, createWorkspace } from "./create-workspace.js";
 import { Workspace } from "./workspace.js";
@@ -121,37 +120,36 @@ async function handleRun(args) {
     throw new Error(`Path exists and is not a directory: ${workspaceDir}`);
   }
 
-  let createdDir = false;
-  if (!existing) {
-    await fs.mkdir(workspaceDir, { recursive: true });
-    createdDir = true;
-    logSuccess(`Created workspace at: ${workspaceDir}`);
-  }
+  if (!existing) await fs.mkdir(workspaceDir, { recursive: true });
 
   const configPath = getConfigPath(workspaceDir);
   const configStat = await statIfExists(configPath);
   if (!configStat) {
-    if (createdDir || (await isDirectoryEmpty(workspaceDir))) {
-      await createDefaultConfig(workspaceDir);
-      logSuccess(`Created ${CONFIG_FILE_NAME} at: ${configPath}`);
-    } else {
+    if ((await fs.readdir(workspaceDir)).length > 0) {
       throw usageError(`Missing ${CONFIG_FILE_NAME} in non-empty directory: ${workspaceDir}. Point to an empty path or to a path with an existing ${CONFIG_FILE_NAME}.`);
     }
+    try {
+      await createDefaultConfig(workspaceDir, {}, { exclusive: true });
+    } catch (error) {
+      if (error.code === "EEXIST") {
+        throw new Error(`${configPath} appeared during startup. Check the workspace and retry.`);
+      }
+      throw error;
+    }
+    logSuccess(`Created ${CONFIG_FILE_NAME} at: ${configPath}`);
   } else if (!configStat.isFile()) {
     throw usageError(`${CONFIG_FILE_NAME} exists but is not a file: ${configPath}`);
   }
 
+  const workspace = new Workspace(workspaceDir);
   try {
-    await readConfig(workspaceDir);
+    await workspace.run();
   } catch (error) {
     if (error instanceof WorkspaceConfigError) {
       throw usageError(error.message);
     }
     throw error;
   }
-
-  const workspace = new Workspace(workspaceDir);
-  await workspace.run();
   registerShutdown(workspace);
 }
 
@@ -193,11 +191,6 @@ async function statIfExists(filePath) {
     }
     throw error;
   }
-}
-
-async function isDirectoryEmpty(dirPath) {
-  const entries = await fs.readdir(dirPath);
-  return entries.length === 0;
 }
 
 function usageError(message) {

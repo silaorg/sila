@@ -12,6 +12,7 @@ export function getConfigPath(workspaceDir: string): string;
 export function createDefaultConfig(
   workspaceDir: string,
   overrides?: { name?: string },
+  options?: { exclusive?: boolean },
 ): Promise<WorkspaceConfig>;
 
 export function readConfig(workspaceDir: string): Promise<WorkspaceConfig>;

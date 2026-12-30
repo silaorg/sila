@@ -187,6 +187,7 @@ export type WorkspaceConfig = {
 export function createDefaultConfig(
   workspaceDir: string,
   overrides?: { name?: string },
+  options?: { exclusive?: boolean },
 ): Promise<WorkspaceConfig>;
 
 export function createDefaultAgentConfig(
