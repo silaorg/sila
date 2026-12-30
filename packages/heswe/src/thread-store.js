@@ -143,7 +143,7 @@ function parseThreadEvents(raw, filePath, fileName) {
     const end = findLegacyArrayEnd(trimmed);
     const legacy = parseLegacyThreadMessages(trimmed.slice(0, end), filePath, fileName);
     const appended = trimmed.slice(end);
-    return legacy.map(createLegacyMessageEvent).concat(parseEventLines(appended, filePath, fileName));
+    return legacy.map(createLegacyMessageEvent).concat(parseEventLines(appended, filePath, fileName, legacy.length));
   }
 
   return parseEventLines(trimmed, filePath, fileName);
@@ -159,15 +159,17 @@ function findLegacyArrayEnd(raw) {
   return raw.length; // Let JSON.parse report the incomplete array.
 }
 
-function parseEventLines(raw, filePath, fileName) {
-  try {
-    return raw
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0)
-      .map((line) => normalizeStoredRecord(JSON.parse(line)));
-  } catch (error) {
-    throw invalidHistoryError(fileName, filePath, error);
-  }
+function parseEventLines(raw, filePath, fileName, offset = 0) {
+  return raw
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .map((line, index) => {
+      try {
+        return normalizeStoredRecord(JSON.parse(line));
+      } catch (error) {
+        throw invalidHistoryError(fileName, filePath, error, offset + index + 1);
+      }
+    });
 }
 
 function parseLegacyThreadMessages(raw, filePath, fileName) {
@@ -251,6 +253,9 @@ function serializeThreadMessage(message) {
   return serialized;
 }
 
-function invalidHistoryError(fileName, filePath, error) {
-  return new Error(`Invalid ${fileName} at ${filePath}: ${error.message}`, { cause: error });
+function invalidHistoryError(fileName, filePath, error, record) {
+  const location = `Invalid ${fileName} at ${filePath}` + (record ? `, record ${record}` : "");
+  // JSON parser errors can quote private messages, even when logged only as a cause.
+  if (error instanceof SyntaxError) return new Error(`${location}: malformed JSON.`);
+  return new Error(`${location}: ${error.message}`, { cause: error });
 }

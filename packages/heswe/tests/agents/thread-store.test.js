@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
-import { deepEqual, equal, rejects } from "node:assert/strict";
+import { inspect } from "node:util";
+import { deepEqual, doesNotMatch, equal, rejects } from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -180,6 +181,29 @@ describe("ThreadStore", () => {
     const events = await store.loadEvents(threadDir);
     equal(events.length, 20);
     equal(new Set(events.map((event) => event.deliveryId)).size, 20);
+  });
+
+  it("keeps malformed chat content out of worker errors and channel logs", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const store = new ThreadStore();
+    const broken = '{"role":"user","items":[{"type":"text","text":PRIVATE_C}]}';
+    for (const [name, raw, suffix] of [
+      ["messages.json", `[${broken}]`, ""],
+      ["messages.jsonl", `{"type":"delivery"}\n\n${broken}`, ", record 2"],
+      ["messages.jsonl", `[{"role":"user","items":[]}]\n\n{"type":"delivery"}\n${broken}`, ", record 3"],
+    ]) {
+      const file = path.join(dir, name);
+      await fs.writeFile(file, raw);
+      const check = (error) => {
+        equal(error.message, `Invalid ${name} at ${file}${suffix}: malformed JSON.`);
+        doesNotMatch(inspect(error), /PRIVATE_C/);
+        return true;
+      };
+      await rejects(store.loadAgentHistory(dir), check);
+      await rejects(store.appendEvent(dir, { type: "delivery" }), check);
+      equal(await fs.readFile(file, "utf8"), raw);
+    }
   });
 
   it("rejects corrupted history instead of silently erasing it", async () => {
