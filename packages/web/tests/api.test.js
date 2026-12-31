@@ -77,6 +77,23 @@ test("preserves expected HTTP errors from request validation", async () => {
   );
 });
 
+test("rejects invalid UTF-8 in JSON instead of changing a workspace path", async () => {
+  const url = "http://heswe.local/api/workspaces/demo/filesystem";
+  const malformed = new Request(url, {
+    method: "DELETE",
+    body: Buffer.from('{"path":"café.txt"}', "latin1"),
+  });
+  await assert.rejects(
+    readJsonObject(malformed),
+    (error) => hasStatus(error) && error.status === 400,
+  );
+
+  for (const filename of ["café.txt", "caf\uFFFD.txt"]) {
+    const request = new Request(url, { method: "DELETE", body: JSON.stringify({ path: filename }) });
+    assert.deepEqual(await readJsonObject(request), { path: filename });
+  }
+});
+
 test("rejects unauthenticated requests with 401", () => {
   assert.throws(
     () => requireUser({ session: null, user: null }),

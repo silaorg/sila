@@ -1,5 +1,6 @@
 import { error, isHttpError } from '@sveltejs/kit';
 import { AppWorkspaceError } from 'heswe/app-workspace-service';
+import { isUtf8 } from 'node:buffer';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 
@@ -50,7 +51,11 @@ export function apiError(cause: unknown): never {
 }
 
 export async function readJsonObject(request: Request, options: { optional?: boolean } = {}) {
-	const raw = new TextDecoder().decode(await readBoundedBody(request, MAX_JSON_BODY_BYTES));
+	const body = await readBoundedBody(request, MAX_JSON_BODY_BYTES);
+	if (!isUtf8(body)) {
+		error(400, 'Request body must be valid UTF-8.');
+	}
+	const raw = new TextDecoder().decode(body);
 	if (!raw.trim()) {
 		if (options.optional) return {};
 		error(400, 'A JSON request body is required.');
