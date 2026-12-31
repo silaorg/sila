@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import {
@@ -18,6 +19,22 @@ test("reads the allocated API and dashboard ports", () => {
       dashboardPort: 43301,
     },
   );
+});
+
+test("releases shutdown handlers when the dashboard port is busy", async (context) => {
+  const host = "127.0.0.1";
+  const blocker = createServer();
+  context.after(() => { blocker.close(); });
+  await once(blocker.listen(0, host), "listening");
+  const address = blocker.address();
+  assert.ok(address && typeof address === "object");
+
+  const handlers = process.listeners("SIGTERM");
+  await assert.rejects(
+    startDashboardProxy({ host, dashboardPort: address.port, environment: {} }),
+    /already in use/,
+  );
+  assert.deepEqual(process.listeners("SIGTERM"), handlers);
 });
 
 test("proxies dashboard requests to the API server without changing the host", async (context) => {

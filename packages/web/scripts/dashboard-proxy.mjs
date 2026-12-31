@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -79,20 +80,22 @@ export async function startDashboardProxy(input = {}) {
       },
     },
   });
-  if (options.dashboardPort === 0 && server.httpServer) {
-    // Vite treats port 0 as its default port. Let Node allocate the test port.
-    const httpServer = server.httpServer;
-    await new Promise((resolveListen, rejectListen) => {
-      httpServer.once("error", rejectListen);
-      httpServer.listen(0, options.host, () => {
-        httpServer.removeListener("error", rejectListen);
-        resolveListen(undefined);
-      });
-    });
-  } else {
-    await server.listen();
+  try {
+    if (options.dashboardPort === 0 && server.httpServer) {
+      // Vite treats port 0 as its default port. Let Node allocate the test port.
+      await Promise.all([
+        once(server.httpServer, "listening"),
+        server.httpServer.listen(0, options.host),
+      ]);
+    } else {
+      await server.listen();
+    }
+    return server;
+  } catch (error) {
+    // Vite registers shutdown handlers before it opens the port.
+    await server.close();
+    throw error;
   }
-  return server;
 }
 
 const isMainModule =
