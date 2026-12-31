@@ -84,3 +84,21 @@ test("workspace environment updates preserve unrelated values and remove keys", 
   assert.match(updated, /EXA_API_KEY=keep/);
   assert.equal((await fs.stat(envPath)).mode & 0o777, 0o600);
 });
+
+test("overlapping environment updates keep removals and apply changes in order", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-env-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  await updateWorkspaceEnvironment(workspace, { FIRST: "old", SECOND: "old", KEEP: "unchanged" });
+
+  await Promise.all([
+    updateWorkspaceEnvironment(workspace, { FIRST: null, SECOND: "intermediate" }),
+    updateWorkspaceEnvironment(path.relative(process.cwd(), workspace), { SECOND: "new" }),
+    updateWorkspaceEnvironment(workspace, { THIRD: "added" }),
+  ]);
+
+  assert.deepEqual(await readWorkspaceEnvironment(workspace), {
+    SECOND: "new",
+    KEEP: "unchanged",
+    THIRD: "added",
+  });
+});

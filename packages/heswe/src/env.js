@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { enqueueSerialTask } from "./serial-task-queue.js";
 
 const DOT_ENV_FILE_NAME = ".env";
+const updatesByWorkspace = new Map();
 const QUOTED_VALUE_BEFORE_COMMENT = /^("(?:[^"\\]|\\.)*"|'[^']*')[ \t]+#/;
 export const ENV_VALUE_PATTERN = /^[^\u0000\r\n]*$/;
 
@@ -41,6 +43,14 @@ export async function updateWorkspaceEnvironment(workspacePath, changes) {
     return [name, normalizedValue || null];
   }));
 
+  if (!workspacePath) throw new Error("A workspace path is required to update its environment.");
+  const directory = path.resolve(workspacePath);
+  // Atomic replacement alone can still overwrite another update made after the read.
+  return enqueueSerialTask(updatesByWorkspace, directory, () =>
+    applyEnvironmentChanges(directory, normalizedChanges));
+}
+
+async function applyEnvironmentChanges(workspacePath, normalizedChanges) {
   const envPath = getWorkspaceEnvPath(workspacePath);
   const existing = await readTextFileOrEmpty(envPath);
   const written = new Set();
