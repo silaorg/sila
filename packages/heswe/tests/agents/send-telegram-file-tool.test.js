@@ -1,5 +1,5 @@
 import { describe, it } from "node:test";
-import { deepEqual, strictEqual } from "node:assert";
+import { deepEqual, match, strictEqual } from "node:assert";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,6 +44,25 @@ describe("createToolSendTelegramFile", () => {
     strictEqual(result.kind, "photo");
     strictEqual(result.file, relativePath);
     deepEqual(result.result, { messageId: 77 });
+  });
+
+  it("rejects unsupported kinds before sending and accepts a corrected retry", async (t) => {
+    const { root } = await createFixture();
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const file = path.join(root, "sample.png");
+    await fs.writeFile(file, "png");
+    const sent = [];
+    const tool = createToolSendTelegramFile(async (input) => sent.push(input.kind));
+
+    for (const kind of ["image", null, ["photo"]]) {
+      const result = await tool.handler({ path: file, kind });
+      match(result.error, /kind.*photo/);
+    }
+    deepEqual(sent, []);
+
+    const result = await tool.handler({ path: file, kind: "document" });
+    strictEqual(result.status, "sent");
+    deepEqual(sent, ["document"]);
   });
 
   it("allows sending files outside assets", async () => {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizePath } from "./file-utils.js";
 
+const FILE_KINDS = ["auto", "photo", "video", "audio", "voice", "document"];
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"]);
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm", ".mkv", ".avi"]);
 const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"]);
@@ -33,7 +34,7 @@ export function createToolSendTelegramFile(sendFile, options = {}) {
         },
         kind: {
           type: "string",
-          enum: ["auto", "photo", "video", "audio", "voice", "document"],
+          enum: [...FILE_KINDS],
           description: "How to send the file. Use 'auto' to infer from extension.",
           default: "auto",
         },
@@ -52,6 +53,10 @@ export function createToolSendTelegramFile(sendFile, options = {}) {
 
         if (!filePath || typeof filePath !== "string") {
           return { error: "path is required and must be a string." };
+        }
+
+        if (!FILE_KINDS.includes(kind)) {
+          return { error: `kind must be one of: ${FILE_KINDS.join(", ")}.` };
         }
 
         const fullPath = normalizePath(filePath, baseDir);
