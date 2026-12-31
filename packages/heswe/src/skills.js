@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+import { parseDocument } from "yaml";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
 
 const SKILLS_DIR_NAME = "skills";
@@ -128,14 +128,22 @@ function readFrontmatter(content) {
   const result = new Map();
 
   for (const field of fields) {
-    const fieldMatch = field.match(/^([A-Za-z0-9_-]+):[ \t]*(.*)/);
+    const fieldMatch = field.match(/^(name|description):[ \t]*(.*)/);
     if (!fieldMatch) continue;
 
     const [, key, rawValue] = fieldMatch;
-    if (key === "description" && YAML_BLOCK_HEADER.test(rawValue.trim())) {
-      result.set(key, parseYaml(field, { prettyErrors: false }).description);
+    const comment = rawValue.search(/(?:^|[ \t])#/);
+    if (YAML_BLOCK_HEADER.test(rawValue.trim()) || (comment >= 0 && /^["']/.test(rawValue))) {
+      // In quoted and block scalars a hash can be part of the description.
+      const document = parseDocument(field, { schema: "failsafe", prettyErrors: false });
+      const value = document.get(key);
+      if (document.errors.length || document.warnings.length || typeof value !== "string") {
+        throw new Error(`invalid YAML ${key}`);
+      }
+      result.set(key, value);
     } else {
-      result.set(key, parseYamlScalar(rawValue));
+      // Keep legacy plain descriptions such as "Use when: ..." as text.
+      result.set(key, parseYamlScalar(comment < 0 ? rawValue : rawValue.slice(0, comment)));
     }
   }
 

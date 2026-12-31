@@ -168,3 +168,28 @@ test("skill catalogs retain folded and literal YAML descriptions", async (t) => 
     assert.ok(appendSkillCatalogInstructions("Base", skills).includes(`- report: ${expected} (file:`));
   }
 });
+
+test("skill catalogs omit YAML comments while retaining quoted and embedded hashes", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-comment-skills-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const dir = path.join(workspace, "skills", "report");
+  await fs.mkdir(dir, { recursive: true });
+
+  for (const [description, expected] of [
+    ["Review C# code. # internal note", "Review C# code."],
+    ['"Review issue #1." # internal note', "Review issue #1."],
+    ["'Team''s #1 issue.' # internal note", "Team's #1 issue."],
+    ["Use when: reviewing reports.", "Use when: reviewing reports."],
+    ["Use when: reviewing reports. # internal note", "Use when: reviewing reports."],
+    ["0123 # internal note", "0123"],
+    ["false # internal note", "false"],
+    ["null # internal note", "null"],
+  ]) {
+    await fs.writeFile(path.join(dir, "SKILL.md"), [
+      "---", "name: report # internal note", `description: ${description}`, "---", "# Report",
+    ].join("\n"));
+    const skills = await loadSkillIndex(workspace, { builtinSkillsPath: path.join(workspace, "empty") });
+    assert.equal(skills.length, 1);
+    assert.equal(skills[0].description, expected);
+  }
+});
