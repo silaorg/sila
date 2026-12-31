@@ -17,12 +17,26 @@ describe("executeTool", () => {
     strictEqual(result.stderr, "");
   });
 
-  it("returns error for a failing command in stateless mode", async () => {
+  it("keeps both output streams and the exit code when a stateless command fails", async () => {
     const tool = createToolExecuteCommand();
-    const result = await tool.handler({ command: "false" });
-    strictEqual(result.mode, "stateless");
-    ok(result.error);
-    ok(result.error.includes("Command failed"));
+    const result = await tool.handler({
+      command: 'node -e "console.log(2 + 3); console.error(4 + 4); process.exitCode = 7"',
+    });
+    deepStrictEqual(result, {
+      mode: "stateless",
+      stdout: "5\n",
+      stderr: "8\n",
+      exitCode: 7,
+      error: "Command failed with exit code 7",
+    });
+  });
+
+  it("distinguishes a signal from a nonzero exit", { skip: process.platform === "win32" }, async () => {
+    const tool = createToolExecuteCommand();
+    const result = await tool.handler({ command: "printf partial; kill -TERM $$" });
+    strictEqual(result.stdout, "partial");
+    strictEqual(result.signal, "SIGTERM");
+    ok(result.error.includes("SIGTERM"));
   });
 
   it("uses isolated runtime paths for stateless commands", async () => {

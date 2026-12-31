@@ -81,6 +81,13 @@ export function createToolExecuteCommand(options = {}) {
         });
         return { mode: "stateless", stdout: result.stdout, stderr: result.stderr };
       } catch (error) {
+        const { code, signal, stdout, stderr } = error;
+        if (signal) {
+          return { mode: "stateless", stdout, stderr, signal, error: `Command terminated by ${signal}` };
+        }
+        if (Number.isInteger(code)) {
+          return { mode: "stateless", stdout, stderr, exitCode: code, error: `Command failed with exit code ${code}` };
+        }
         return { mode: "stateless", error: error.message };
       }
     },
