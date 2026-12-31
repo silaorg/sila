@@ -433,7 +433,8 @@ async function readFromUrl(url, start, limit) {
   }
 
   const contentType = String(response.headers.get("content-type") || "");
-  if (contentType.includes("application/pdf") || isPdfPath(url.pathname)) {
+  const mediaType = contentType.split(";")[0].trim().toLowerCase();
+  if (mediaType === "application/pdf" || isPdfPath(url.pathname)) {
     const bytes = await readResponseBytes(response, {
       maxBytes: DEFAULT_BINARY_RESPONSE_BYTES,
     });
@@ -449,7 +450,7 @@ async function readFromUrl(url, start, limit) {
   const raw = await readResponseText(response, {
     maxBytes: DEFAULT_TEXT_RESPONSE_BYTES,
   });
-  const text = contentType.includes("text/html") ? stripHtml(raw) : raw;
+  const text = mediaType === "text/html" ? stripHtml(raw) : raw;
   const sliced = toLineSlice(text, start, limit);
   return {
     type: "url",

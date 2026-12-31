@@ -94,6 +94,25 @@ describe("readTool", () => {
     ok(result.content.includes("Hello world"));
   });
 
+  it("uses the media type, ignoring case and parameters, to read URL content", async (t) => {
+    const tool = createToolReadDocument({ baseDir: tempDir });
+    const pdf = await fs.promises.readFile(new URL("../fixtures/three-lines.pdf", import.meta.url));
+    for (const [contentType, body, start, expected] of [
+      ["Application/PDF; version=1.7", pdf, 2, "Second line"],
+      ["Text/HTML; charset=utf-8", "<script>hidden</script><p>Visible</p>", 0, "Visible"],
+      ['text/plain; profile="text/html"', "Keep <b>markup</b>", 0, "Keep <b>markup</b>"],
+    ]) {
+      t.mock.method(globalThis, "fetch", async () => new Response(body, {
+        headers: { "content-type": contentType },
+      }), { times: 1 });
+      const result = await tool.handler({
+        path: "https://example.test/report", start, limit: 1,
+      });
+      strictEqual(result.content, expected);
+      strictEqual(result.contentType, contentType);
+    }
+  });
+
   it("slices PDF text using the line breaks reported by the document", async () => {
     const tool = createToolReadDocument({ baseDir: tempDir });
     const pdf = new URL("../fixtures/three-lines.pdf", import.meta.url).href;
