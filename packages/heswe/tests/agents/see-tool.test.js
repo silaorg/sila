@@ -71,6 +71,19 @@ describe("seeTool", () => {
     }
   });
 
+  it("keeps spaces that distinguish a local image from its neighbor", async () => {
+    const tool = createToolSeeImage({ lang: createVisionLang(), baseDir: tempDir });
+    const name = " photo.png";
+    const imagePath = path.join(tempDir, name);
+    const bytes = Buffer.from(ONE_PIXEL_PNG_BASE64, "base64");
+    await fs.promises.writeFile(imagePath, bytes);
+    await fs.promises.writeFile(path.join(tempDir, "photo.png"), bytes);
+
+    strictEqual((await tool.handler({ uri: name })).uri, imagePath);
+    const missing = await tool.handler({ uri: "  photo.png" });
+    ok(missing.error?.includes("File not found"));
+  });
+
   it("describes an image URL", async () => {
     const tool = createToolSeeImage({ lang: createVisionLang("A tiny PNG image.") });
 

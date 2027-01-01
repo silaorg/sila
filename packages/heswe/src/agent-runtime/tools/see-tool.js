@@ -178,18 +178,18 @@ function createToolImageVision(options = {}) {
     },
     handler: async ({ uri, prompt = DEFAULT_PROMPT }) => {
       try {
-        if (typeof uri !== "string" || uri.trim().length === 0) {
+        const trimmedUri = typeof uri === "string" ? uri.trim() : "";
+        if (!trimmedUri) {
           return { error: "`uri` must be a non-empty string." };
         }
 
-        const cleanUri = uri.trim();
         const cleanPrompt = typeof prompt === "string" && prompt.trim().length > 0
           ? prompt.trim()
           : DEFAULT_PROMPT;
 
-        const image = isHttpUrl(cleanUri)
-          ? await loadImageFromUrl(cleanUri)
-          : await loadImageFromFile(cleanUri, baseDir);
+        const image = isHttpUrl(trimmedUri)
+          ? await loadImageFromUrl(trimmedUri)
+          : await loadImageFromFile(uri, baseDir);
 
         const description = await runVisionAgent(lang, cleanPrompt, image);
         return {
