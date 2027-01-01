@@ -5,7 +5,7 @@ import { createAppAgentRuntime } from "heswe/app-agent-runtime";
 
 const workspacePath = readWorkspacePath(process.argv.slice(2));
 let runtimePromise = null;
-let stopping = false;
+let stopPromise = null;
 
 console.log = (...args) => console.error(...args);
 console.warn = (...args) => console.error(...args);
@@ -20,11 +20,7 @@ lines.on("line", (line) => {
 });
 
 lines.on("close", () => {
-  if (!stopping) {
-    void stopRuntime().finally(() => {
-      process.exitCode = 0;
-    });
-  }
+  stopPromise ??= stopRuntime();
 });
 
 async function handleLine(line) {
@@ -44,6 +40,7 @@ async function handleLine(line) {
 
   try {
     if (request.method === "handleThreadMessage") {
+      if (stopPromise) throw new Error("Agent worker is stopping.");
       const runtime = await getRuntime();
       const result = await runtime.handleThreadMessage({
         ...request.input,
@@ -59,8 +56,8 @@ async function handleLine(line) {
     }
 
     if (request.method === "stop") {
-      stopping = true;
-      await stopRuntime();
+      stopPromise ??= stopRuntime();
+      await stopPromise;
       writeResponse(requestId, true, { stopped: true });
       lines.close();
       process.exitCode = 0;
@@ -87,12 +84,7 @@ function getRuntime() {
 }
 
 async function stopRuntime() {
-  const pending = runtimePromise;
-  runtimePromise = null;
-  if (!pending) {
-    return;
-  }
-  const runtime = await pending.catch(() => null);
+  const runtime = await runtimePromise?.catch(() => null);
   await runtime?.stop?.();
 }
 
