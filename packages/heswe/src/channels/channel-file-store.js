@@ -31,7 +31,7 @@ async function buildUniqueFilePath(directory, fileName) {
     const stem = baseName.slice(0, available - extension.length);
     const candidatePath = path.join(directory, `${stem}${suffix}${extension}`);
     try {
-      await fs.access(candidatePath);
+      await fs.lstat(candidatePath);
       index += 1;
     } catch (error) {
       if (error?.code === "ENOENT") return candidatePath;

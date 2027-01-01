@@ -62,3 +62,22 @@ test("channel filenames leave room for collision suffixes and the extension", as
   await fs.writeFile(second, "second", { flag: "wx" });
   assert.equal(await fs.readFile(first, "utf8"), "first");
 });
+
+test("attachments skip broken and looping links without following them", async (t) => {
+  const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-attachments-"));
+  t.after(() => fs.rm(threadDir, { recursive: true, force: true }));
+  const input = { threadDir, originalName: "report.txt", createdAt: new Date(2026, 9, 7) };
+  const first = await createChannelFilePath(input);
+  const directory = path.dirname(first);
+  await fs.symlink("missing.txt", first);
+  await fs.symlink("report_1.txt", path.join(directory, "report_1.txt"));
+
+  const stored = await storeTelegramFile({
+    ...input,
+    fileId: "report",
+    telegram: { getFileLink: async () => new URL("data:text/plain,attachment") },
+  });
+  assert.equal(path.basename(stored), "report_2.txt");
+  assert.equal(await fs.readFile(stored, "utf8"), "attachment");
+  assert.equal(await fs.readlink(first), "missing.txt");
+});
