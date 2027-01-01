@@ -31,6 +31,7 @@ export function buildRuntimePathsInstructionBlock(runtimePaths) {
   return `
 <environment_runtime_paths>
 Workspace root (absolute): ${runtimePaths.workspacePath}
+Workspace assets (absolute): ${path.join(runtimePaths.workspacePath, "assets")}
 Current thread root (absolute): ${threadPath}
 Source repo root (absolute): ${sourcePath}
 Use source repo root for source code changes.

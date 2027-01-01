@@ -19,14 +19,6 @@ function getRuntimeOSName(platform = process.platform) {
   return PLATFORM_DISPLAY_NAMES[platform] ?? platform;
 }
 
-function renderEnvironmentInstructions(template, values = {}) {
-  let rendered = String(template ?? "");
-  for (const [key, value] of Object.entries(values)) {
-    rendered = rendered.replaceAll(`{$${key}}`, String(value));
-  }
-  return rendered;
-}
-
 const DEFAULT_FORMATTING_INSTRUCTIONS = `
 Use plain text formatting by default.
 Avoid em-dashes.
@@ -54,16 +46,14 @@ Avoid em-dashes.
 `,
 });
 
-const DEFAULT_ENVIRONMENT_INSTRUCTIONS_TEMPLATE = `
+export const defaultEnvironmentInstructions = `
 You run on a computer, can use cli, explore the file system.
 
-OS: {$OS}.
+OS: ${getRuntimeOSName()}.
 
 You operate in Heswe AI which is a system for AI agents to work for people. A workspace is a directory with channels, thread folders, and shared files.
-By default your working directory (pwd) is the current channel thread directory: ./channels/<channel>/<thread-id>.
-Treat that thread directory as the default workspace. User-uploaded files for the thread are saved there.
-Workspace-shared assets are in the workspace root: ./assets.
-From the default thread directory, the path to workspace assets is: ../../../assets.
+Your default working directory is the current thread directory. Files uploaded to the thread are saved there.
+Shared assets live in the assets directory under the workspace root. Use the absolute paths in <environment_runtime_paths>.
 
 Source code and docs
 - The repository root is provided in <environment_runtime_paths> as “Source repo root (absolute)”.
@@ -86,11 +76,6 @@ Avoid interactive terminal apps (vim/nano/less/htop); use non-interactive flags 
 
 Users may send you voice messages. Voice messages are automatically transcribed into text for you. Treat them like normal text messages from users and respond accordingly.
 `;
-
-export const defaultEnvironmentInstructions = renderEnvironmentInstructions(
-  DEFAULT_ENVIRONMENT_INSTRUCTIONS_TEMPLATE,
-  { OS: getRuntimeOSName() },
-);
 
 export function getChannelFormattingInstructions(channel) {
   const normalizedChannel = typeof channel === "string" ? channel.trim().toLowerCase() : "";

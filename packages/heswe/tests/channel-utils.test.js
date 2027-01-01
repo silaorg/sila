@@ -125,6 +125,18 @@ test("loadChannelInstructions appends runtime path anchors", async () => {
   assert.match(instructions, /Source repo root \(absolute\): \[not set\]/);
 });
 
+test("app instructions locate shared assets from the workspace even for nested user threads", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "app workspace-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const thread = path.join(workspace, "users", "user", "channels", "app", "thread");
+  await fs.mkdir(thread, { recursive: true });
+
+  const instructions = await loadChannelInstructions(workspace, "app", thread);
+  const assets = path.join(await fs.realpath(workspace), "assets");
+  assert.ok(instructions.includes(`Workspace assets (absolute): ${assets}`));
+  assert.ok(!instructions.includes("../../../assets"));
+});
+
 test("loadChannelInstructions sets thread root to [not set] when omitted", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-channel-utils-"));
   const workspacePath = path.join(tempRoot, "workspace");
