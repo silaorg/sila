@@ -308,7 +308,7 @@ export class PTYShellSessionManager {
 
     const afterStart = pending.buffer.slice(startIndex + pending.startToken.length);
     const endPattern = new RegExp(
-      `(?:^|\\r?\\n)${escapeRegExp(pending.endToken)}:([0-9-]+):(.*?)(?:\\r?\\n|$)`,
+      `(?:^|\\r?\\n)${escapeRegExp(pending.endToken)}:([0-9]+):([^\\r\\n]*)\\r?\\n`,
     );
     const endMatch = endPattern.exec(afterStart);
     if (!endMatch) {
@@ -316,8 +316,8 @@ export class PTYShellSessionManager {
     }
 
     const rawOutput = afterStart.slice(0, endMatch.index);
-    const exitCode = Number(endMatch[1]) || 0;
-    const cwd = (endMatch[2] || "").trim() || session.cwd;
+    const exitCode = Number(endMatch[1]);
+    const cwd = endMatch[2] || session.cwd;
 
     session.cwd = cwd;
     this.touchSession(session);

@@ -36,8 +36,8 @@ describe("ptyShellSessionManager helpers", () => {
     strictEqual(manager.maxOutputBytes > 0, true);
   });
 
-  it("returns complete characters when terminal output reaches its UTF-8 byte limit", async (t) => {
-    const manager = new PTYShellSessionManager({ maxOutputBytes: 4 });
+  function startSession(t, options) {
+    const manager = new PTYShellSessionManager(options);
     const session = {
       sessionId: "thread",
       cwd: "/fixture",
@@ -46,6 +46,24 @@ describe("ptyShellSessionManager helpers", () => {
     };
     manager.sessions.set(session.sessionId, session);
     t.after(() => manager.stopAll());
+    return { manager, session };
+  }
+
+  it("stays busy until the terminal sends the complete working directory", async (t) => {
+    const { manager, session } = startSession(t);
+    const pending = manager.execute(session.sessionId, "cd 'new folder '");
+    const { startToken, endToken } = session.command;
+    manager.onPtyData(session, `${startToken}\r\n\r\n${endToken}:0:/fixture/new`);
+    strictEqual(manager.getStatus(session.sessionId).busy, true);
+    strictEqual(session.cwd, "/fixture");
+
+    manager.onPtyData(session, " folder \r\n");
+    strictEqual((await pending).cwd, "/fixture/new folder ");
+    strictEqual(manager.getStatus(session.sessionId).busy, false);
+  });
+
+  it("returns complete characters when terminal output reaches its UTF-8 byte limit", async (t) => {
+    const { manager, session } = startSession(t, { maxOutputBytes: 4 });
 
     for (const [output, expected, truncated] of [
       ["A🦉B", "A", true],
@@ -62,17 +80,8 @@ describe("ptyShellSessionManager helpers", () => {
   });
 
   it("returns to idle when the terminal rejects a command write", async (t) => {
-    const manager = new PTYShellSessionManager();
-    const session = {
-      sessionId: "thread",
-      command: { phase: "idle" },
-      pty: {
-        write() { throw new Error("terminal write failed"); },
-        kill() {},
-      },
-    };
-    manager.sessions.set("thread", session);
-    t.after(() => manager.stopAll());
+    const { manager, session } = startSession(t);
+    session.pty.write = () => { throw new Error("terminal write failed"); };
 
     await rejects(manager.execute("thread", "echo hello"), /terminal write failed/);
     strictEqual(manager.getStatus("thread").busy, false);
