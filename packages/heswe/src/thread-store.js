@@ -77,7 +77,7 @@ async function appendEvents(threadDir, events) {
     }
     // A write-only history can still receive events, although its boundary cannot be inspected.
   }
-  await fs.appendFile(filePath, payload, "utf8");
+  await fs.appendFile(filePath, payload, { mode: 0o600 });
 }
 
 async function completeFinalRecord(filePath) {
@@ -109,7 +109,7 @@ async function migrateLegacyHistory(threadDir, primaryPath) {
   const payload = messages.map((message) => `${JSON.stringify(createMessageEvent(message))}\n`).join("");
   const temporaryPath = `${primaryPath}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(temporaryPath, payload, { flag: "wx" });
+    await fs.writeFile(temporaryPath, payload, { flag: "wx", mode: 0o600 });
     // Publish the complete history only if a concurrent migration hasn't already won.
     try {
       await fs.link(temporaryPath, primaryPath);

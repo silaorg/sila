@@ -65,6 +65,28 @@ describe("ThreadStore", () => {
     equal(typeof events[0].at, "string");
   });
 
+  it("creates private logs on first write and legacy migration", {
+    skip: process.platform === "win32",
+  }, async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-mode-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const store = new ThreadStore();
+    for (const start of ["new", "read", "append"]) {
+      const dir = path.join(root, start);
+      await fs.mkdir(dir);
+      const legacy = path.join(dir, "messages.json");
+      const log = path.join(dir, "messages.jsonl");
+      if (start !== "new") await fs.writeFile(legacy, "[]", { mode: 0o600 });
+      if (start === "read") await store.loadMessages(dir);
+      else await store.appendMessages(dir, [new LangMessage("user", "private")]);
+      equal((await fs.stat(log)).mode & 0o777, 0o600, start);
+
+      await fs.chmod(log, 0o640);
+      await store.appendEvent(dir, { type: "delivery", status: "sent" });
+      equal((await fs.stat(log)).mode & 0o777, 0o640);
+    }
+  });
+
   it("loads legacy messages.json and migrates it to append-only events", async () => {
     const threadDir = await fs.mkdtemp(path.join(os.tmpdir(), "thread-store-"));
     const store = new ThreadStore();
