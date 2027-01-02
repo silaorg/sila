@@ -66,8 +66,10 @@ contains mutable metadata and is replaced atomically.
 
 ## Agent extensions
 
-Files under `agents/default/instructions/` replace the built-in base
-instructions. Managed channel and runtime information is still appended.
+Save custom instructions as UTF-8 text under `agents/default/instructions/`.
+The agent skips files that are blank, contain null bytes or have invalid
+UTF-8. If any instructions remain, they replace the built-in base instructions.
+The agent always appends channel and runtime information.
 
 Workspace [skills](../skills.md) live under `skills/`. Workspace
 [tools](../tools.md) live under `tools/`. Shared artifacts belong under

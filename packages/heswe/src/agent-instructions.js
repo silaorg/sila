@@ -1,10 +1,10 @@
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { buildManagedInstructionBlocks, defaultAgentInstructions } from "./agent-runtime/index.js";
 import { readDirectoryEntriesOrEmpty } from "./directory-entries.js";
 
 const DEFAULT_INSTRUCTIONS_DIR = path.join("agents", "default", "instructions");
-const NULL_BYTE = "\u0000";
 
 /**
  * @param {string} workspacePath
@@ -35,10 +35,10 @@ async function loadCustomInstructionBlocks(workspacePath) {
   const filePaths = await listInstructionFiles(directoryPath, entries);
   const instructionBlocks = await Promise.all(
     filePaths.map(async (filePath) => {
-      const content = await readTextFileOrNull(filePath);
-      if (!content || !content.trim().length) {
-        return null;
-      }
+      const bytes = await fs.readFile(filePath);
+      if (bytes.includes(0) || !isUtf8(bytes)) return null;
+      const content = bytes.toString("utf8");
+      if (!content.trim()) return null;
       const relativePath = toPosixPath(path.relative(workspacePath, filePath));
       return `<instruction src="${relativePath}">${content}</instruction>`;
     }),
@@ -61,14 +61,6 @@ async function listInstructionFiles(directoryPath, entries) {
     }
   }
   return filePaths;
-}
-
-async function readTextFileOrNull(filePath) {
-  const content = await fs.readFile(filePath, "utf8");
-  if (content.includes(NULL_BYTE)) {
-    return null;
-  }
-  return content;
 }
 
 function toPosixPath(value) {

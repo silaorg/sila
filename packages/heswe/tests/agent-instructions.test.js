@@ -56,6 +56,24 @@ test("loadWorkspaceAgentInstructions ignores binary files in custom instructions
   assert.equal(instructions.includes("logo.bin"), false);
 });
 
+test("keeps defaults until a workspace instruction contains complete UTF-8", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-instruction-encoding-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const directory = path.join(workspace, "agents", "default", "instructions");
+  await fs.mkdir(directory, { recursive: true });
+  const file = path.join(directory, "style.md");
+  const text = "Reply in 日本語";
+  await fs.writeFile(file, Buffer.from(text).subarray(0, -1));
+  assert.equal(await loadWorkspaceAgentInstructions(workspace, "slack"), defaultSlackInstructions());
+
+  await fs.writeFile(path.join(directory, "logo.bin"), Buffer.from([0xff, 0xd8, 0xff]));
+  await fs.writeFile(file, text);
+  const instructions = await loadWorkspaceAgentInstructions(workspace, "slack");
+  assert.ok(instructions.includes(text));
+  assert.doesNotMatch(instructions, /logo\.bin/);
+  assert.match(instructions, /Use Slack mrkdwn syntax/);
+});
+
 test("reloads the instruction list when a discovered file is renamed", async (t) => {
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "heswe-instruction-reload-"));
   t.after(() => fs.rm(workspace, { recursive: true, force: true }));
